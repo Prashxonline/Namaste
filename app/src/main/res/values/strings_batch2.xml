@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="list_download_all">Download all</string>
+    <string name="list_add_all_queue">Add all to queue</string>
+    <string name="dl_all_started">Downloading %1$d songs</string>
+    <string name="dl_all_nothing">Everything here is already saved or downloading.</string>
+    <string name="settings_haptics">Haptic feedback</string>
+    <string name="settings_haptics_body">Crisp vibration on taps, toggles, tab changes and seeking.</string>
+    <string name="settings_haptic_strength">Haptic strength</string>
+    <string name="haptic_soft">Soft</string>
+    <string name="haptic_crisp">Crisp</string>
+    <string name="settings_corner_style">Corner style</string>
+    <string name="corner_sharp">Sharp</string>
+    <string name="corner_balanced">Balanced</string>
+    <string name="corner_soft">Soft</string>
+    <string name="settings_compact_rows">Compact song list</string>
+    <string name="settings_compact_rows_body">Tighter rows so more songs fit on screen.</string>
+    <string name="settings_normalize_audio">Normalize audio loudness</string>
+    <string name="settings_normalize_audio_body">Balances quiet and loud YouTube tracks safely without clipping or muting.</string>
+    <string name="recap_play_top">Play top songs</string>
+</resources>
