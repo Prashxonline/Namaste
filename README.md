@@ -10,6 +10,7 @@
   </p>
 
   <p>
+    <a href="#download">Download</a> ·
     <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
     <a href="#build">Build</a> ·
@@ -25,6 +26,14 @@
 Namaste searches YouTube Music through NewPipe Extractor, saves tracks to app-private storage, and plays downloaded files offline with no ads, analytics, or mandatory account. When the phone loses connectivity, the home screen switches to show downloaded songs only.
 
 This project is a GPL-3.0 fork of [Noob Music](https://github.com/playboy-gg/Noob%20Music) with a redesigned interface, Devanagari wordmark typography (`Rozha One`), Android 11 desugaring support, resumable downloads, stream URL caching, and audio loudness normalization.
+
+## Download
+
+Get the latest APK (`v1.2`, Android 8.0+) from **[GitHub Releases](https://github.com/Prashxonline/Namaste/releases/latest)**.
+
+1. Download `NamasteMusic.apk`.
+2. Open it and allow installs from your browser or file manager if Android asks.
+3. No account or storage permission is needed.
 
 ## Screenshots
 
