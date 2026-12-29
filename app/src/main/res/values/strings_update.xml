@@ -25,6 +25,11 @@
     <string name="update_ready">Downloaded and checked. Android will ask you to confirm the install.</string>
     <string name="update_allow_installs">Allow installs from Namaste, then go back and tap Install update</string>
     <string name="update_dialog_title">Update available</string>
+    <string name="update_required_title">Update required</string>
+    <string name="update_required_note">Please update to keep playback working smoothly.</string>
+    <string name="update_checked_via">Checked via GitHub · Verified before install</string>
+    <string name="update_verifying">Verifying package…</string>
+    <string name="update_skip_label">Skip v%1$s</string>
     <string name="update_dialog_update">Update now</string>
     <string name="update_later">Later</string>
     <string name="update_skip_version">Skip this version</string>

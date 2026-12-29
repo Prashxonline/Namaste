@@ -11,7 +11,7 @@ data class Contributor(val name: String, val githubLogin: String, val role: Cont
  * GitHub knows about, so nobody is missed while this list catches up.
  */
 object Contributors {
-    const val REPO_URL = "https://github.com/playboy-gg/NoobMusic"
+    const val REPO_URL = "https://github.com/Prashxonline/Namaste"
     const val ALL_CONTRIBUTORS_URL = "$REPO_URL/graphs/contributors"
 
     val people: List<Contributor> = listOf(

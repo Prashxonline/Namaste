@@ -41,9 +41,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noob.music.R
+import com.noob.music.data.AppUpdater
+import com.noob.music.data.UpdateStage
 import com.noob.music.ui.MusicActions
 import com.noob.music.ui.components.AppText
+import com.noob.music.ui.components.LocalAppHaptics
+import com.noob.music.ui.components.ToggleRow
 import com.noob.music.ui.components.clickableScale
 import com.noob.music.ui.theme.AppTheme
 import com.noob.music.ui.theme.Dimens
@@ -92,6 +97,9 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
 
     var showLicences by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
+    val updateState by AppUpdater.state.collectAsStateWithLifecycle()
+    val haptics = LocalAppHaptics.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { AppUpdater.init(context) }
 
     Column(
         Modifier
@@ -219,6 +227,15 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
 
         // Grouped app actions
         Spacer(Modifier.height(Dimens.xl))
+        val updateSubtitle = when (updateState.stage) {
+            UpdateStage.Checking -> stringResource(R.string.update_checking)
+            UpdateStage.UpToDate -> stringResource(R.string.update_up_to_date)
+            UpdateStage.Available, UpdateStage.Downloading, UpdateStage.Verifying, UpdateStage.ReadyToInstall ->
+                updateState.release?.let { stringResource(R.string.update_version_line, it.versionName) }
+                    ?: stringResource(R.string.update_available_short)
+            UpdateStage.Failed -> stringResource(updateState.errorRes ?: R.string.update_failed)
+            UpdateStage.Idle -> stringResource(R.string.update_idle)
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -226,6 +243,29 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
                 .background(colors.surface)
                 .border(Dimens.hairline, colors.divider, cardShape),
         ) {
+            AboutRow(
+                icon = R.drawable.ic_download,
+                title = stringResource(R.string.update_check_now),
+                subtitle = updateSubtitle,
+                chevron = false,
+            ) {
+                haptics.tap()
+                if (updateState.release != null && updateState.stage != UpdateStage.Checking) {
+                    AppUpdater.showSheet()
+                } else {
+                    AppUpdater.check(context, manual = true)
+                }
+            }
+            AboutDivider()
+            Box(Modifier.padding(horizontal = Dimens.xs)) {
+                ToggleRow(
+                    title = stringResource(R.string.update_auto),
+                    subtitle = stringResource(if (updateState.autoCheck) R.string.update_auto_on else R.string.update_auto_off),
+                    checked = updateState.autoCheck,
+                    onCheckedChange = { AppUpdater.setAutoCheck(context, it) },
+                )
+            }
+            AboutDivider()
             AboutRow(R.drawable.ic_scale, stringResource(R.string.about_licences)) { showLicences = true }
             AboutDivider()
             AboutRow(R.drawable.ic_shield_check, stringResource(R.string.about_privacy), onClick = onOpenPrivacy)

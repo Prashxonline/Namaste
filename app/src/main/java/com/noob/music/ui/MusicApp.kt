@@ -673,6 +673,11 @@ fun MusicApp(
             com.noob.music.ui.components.SleepDialog(sleep, viewModel, onDismiss = { sleepDialog = false })
         }
         com.noob.music.ui.components.DialogLayer(dialogHost)
+        val appContext = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(Unit) {
+            com.noob.music.data.AppUpdater.autoCheck(appContext)
+        }
+        com.noob.music.ui.components.UpdateBottomSheetHost()
         // First run only: the onboarding covers the whole app until it is finished or skipped.
         if (onboarding) {
             com.noob.music.ui.screens.OnboardingScreen(
