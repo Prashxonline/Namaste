@@ -303,9 +303,9 @@ private fun RingPlayPauseButton(
     val label = stringResource(if (playing) R.string.cd_pause else R.string.cd_play)
     Box(
         Modifier
-            .size(44.dp)
-            .clickableScale(pressedScale = 0.94f, onClick = onClick)
+            .size(Dimens.touchTarget)
             .focusRing(CircleShape)
+            .clickableScale(pressedScale = 0.94f, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

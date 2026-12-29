@@ -47,7 +47,6 @@ import com.noob.music.data.AppUpdater
 import com.noob.music.data.UpdateStage
 import com.noob.music.ui.MusicActions
 import com.noob.music.ui.components.AppText
-import com.noob.music.ui.components.LocalAppHaptics
 import com.noob.music.ui.components.ToggleRow
 import com.noob.music.ui.components.clickableScale
 import com.noob.music.ui.theme.AppTheme

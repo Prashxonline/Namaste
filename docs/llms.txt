@@ -1,0 +1,20 @@
+# Namaste (नमस्ते)
+
+> Free, ad-free, open-source offline-first Android music player built with Kotlin, Jetpack Compose, and Media3 (GPL-3.0).
+
+## Key Facts
+- Platform: Android 8.0+ (API 26–34, Android 8–12 supported via core library desugaring)
+- License: GPL-3.0-only
+- Source: https://github.com/Prashxonline/Namaste
+- Website: https://prashxonline.github.io/Namaste/
+- Latest Release: https://github.com/Prashxonline/Namaste/releases/latest
+- Update Manifest: https://raw.githubusercontent.com/Prashxonline/Namaste/main/update.json
+
+## Highlights
+- No ads, no analytics SDKs, no remote crash reporting, no required Google account
+- Resumable offline downloads stored in app-private storage (no storage permission needed)
+- Direct InnerTube stream resolution with 128 MB LRU cache and look-ahead prefetch
+- Offline-only Home screen mode when connectivity drops
+- Android Keystore AES-256-GCM encryption for optional account credentials
+- SHA-256 and signing-certificate verified in-app GitHub updater
+- Warm Obsidian / Paper themes with Kalam Bold Devanagari wordmark and blooming hibiscus splash

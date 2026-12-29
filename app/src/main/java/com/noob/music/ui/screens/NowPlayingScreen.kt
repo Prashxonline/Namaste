@@ -386,7 +386,7 @@ private fun ImmersiveHeader(song: Song?, actions: MusicActions, onMore: () -> Un
             icon = R.drawable.ic_expand_more,
             description = stringResource(R.string.cd_close_player),
             onClick = actions::back,
-            size = 42.dp,
+            size = Dimens.touchTarget,
             iconSize = Dimens.iconControl,
             tint = ImmersiveInk,
             container = GlassCircleBg,
@@ -416,7 +416,7 @@ private fun ImmersiveHeader(song: Song?, actions: MusicActions, onMore: () -> Un
             icon = R.drawable.ic_more,
             description = stringResource(R.string.more_title),
             onClick = onMore,
-            size = 42.dp,
+            size = Dimens.touchTarget,
             iconSize = Dimens.iconControl,
             tint = ImmersiveInk,
             container = GlassCircleBg,
@@ -1110,12 +1110,12 @@ private fun DockWidePill(
     val fg = if (active) accent else ImmersiveInk
     Row(
         modifier
-            .height(44.dp)
+            .height(Dimens.touchTarget)
+            .focusRing(CircleShape)
             .clip(CircleShape)
             .background(bg)
             .border(Dimens.hairline, GlassCircleBorder, CircleShape)
             .clickableScale(pressedScale = 0.96f, onClick = onClick)
-            .focusRing(CircleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -1143,12 +1143,12 @@ private fun DockCircleButton(
     val fg = if (active) accent else ImmersiveInk
     Box(
         Modifier
-            .size(44.dp)
+            .size(Dimens.touchTarget)
+            .focusRing(CircleShape)
             .clip(CircleShape)
             .background(bg)
             .border(Dimens.hairline, GlassCircleBorder, CircleShape)
             .clickableScale(pressedScale = 0.95f, onClick = onClick)
-            .focusRing(CircleShape)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

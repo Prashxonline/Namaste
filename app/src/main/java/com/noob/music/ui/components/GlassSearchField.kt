@@ -93,7 +93,7 @@ fun GlassSearchField(
                 description = stringResource(R.string.cd_clear_text),
                 onClick = { onQueryChange("") },
                 tint = colors.textSecondary,
-                size = 34.dp,
+                size = 42.dp,
                 iconSize = Dimens.iconInline,
                 container = colors.surfaceHigh,
             )

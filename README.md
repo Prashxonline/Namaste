@@ -168,7 +168,7 @@ docs/               screenshots, third-party license texts, release notes
 
 ## Privacy
 
-Namaste has no analytics SDK, no advertising SDK, and no account requirement. `allowBackup="false"` disables Android cloud backup. Optional credentials (ListenBrainz, Subsonic, YouTube Music cookies) live in a separate `accounts` preferences file that backup exports exclude, though they are stored unencrypted in app-private storage. Details are in [`PRIVACY.md`](PRIVACY.md).
+Namaste has no analytics SDK, no advertising SDK, and no account requirement. `allowBackup="false"` disables Android cloud backup. Optional credentials (ListenBrainz, Subsonic, YouTube Music cookies) live in a separate `accounts` preferences file that backup exports exclude, encrypted at rest with an Android Keystore AES-256-GCM key. Details are in [`PRIVACY.md`](PRIVACY.md).
 
 ## Credits
 

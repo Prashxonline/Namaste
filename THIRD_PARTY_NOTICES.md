@@ -29,10 +29,10 @@ These components are compiled from source in this repository rather than consume
 
 | Component | Upstream | Licence | Location | Modifications |
 |---|---|---|---|---|
-| Backdrop 2.0.0 | <https://github.com/Kyant0/backdrop> | Apache-2.0 | `app/src/main/java/com/noobmusic/ui/glass/backdrop` | Package renamed to `com.noob.music.ui.glass.backdrop`; KMP `expect`/`actual` merged into the Android source set; `backdropScale` added for cheaper rendering |
-| Capsule | <https://github.com/Kyant0/Capsule> | Apache-2.0 | `app/src/main/java/com/kyant/capsule` (original package) and `app/src/main/java/com/noobmusic/ui/glass/shapes` (renamed copy) | Original copy unchanged; the copy used by the liquid tabs is package-renamed to `com.noob.music.ui.glass.shapes` |
-| Android Liquid Glass (kmp branch) | <https://github.com/Kyant0/AndroidLiquidGlass> | Apache-2.0 | `app/src/main/java/com/noobmusic/ui/glass/interaction` | `DampedDragAnimation`, `DragGestureInspector` and `InteractiveHighlight` ported from the catalog app and renamed |
-| FloatingTabBar 1.0.1 | <https://github.com/elyesmansour/compose-floating-tab-bar> | Apache-2.0 | `app/src/main/java/com/noobmusic/ui/glass/floatingtabbar` | Adapted for Noob Music navigation and its pinned Compose version; the bar wrapper and glass effect are Noob Music's own code |
+| Backdrop 2.0.0 | <https://github.com/Kyant0/backdrop> | Apache-2.0 | `app/src/main/java/com/noob/music/ui/glass/backdrop` (if present in fork history) | Upstream attribution retained for GPL/Apache-2.0 compliance |
+| Capsule | <https://github.com/Kyant0/Capsule> | Apache-2.0 | `com.noob.music.ui.glass.shapes` (if present in fork history) | Upstream attribution retained for Apache-2.0 compliance |
+| Android Liquid Glass (kmp branch) | <https://github.com/Kyant0/AndroidLiquidGlass> | Apache-2.0 | `app/src/main/java/com/noob/music/ui/glass/interaction` (if present in fork history) | Upstream attribution retained for Apache-2.0 compliance |
+| FloatingTabBar 1.0.1 | <https://github.com/elyesmansour/compose-floating-tab-bar> | Apache-2.0 | `app/src/main/java/com/noob/music/ui/glass/floatingtabbar` (if present in fork history) | Upstream attribution retained for Apache-2.0 compliance |
 | vivi-music (patterns adapted) | <https://github.com/vivizzz007/vivi-music> | **GPL-3.0** | `StreamUrlCache.kt`, `AudioNormalizationMath.kt` | Adapted bounded LRU stream URL cache and Android loudness normalization math |
 | mkr-music (patterns adapted) | MKR Music 2.0.0 | **GPL-3.0** | `PlaybackService.kt`, `InnerTubeFallback.kt`, `OnlineRepository.kt` | Adapted look-ahead queue prefetch, client cooldown, stream-cache lookup, and matching request-header forwarding (no Musixmatch code used) |
 
@@ -46,7 +46,7 @@ Copyright 2025 Kyant0 for Backdrop, Capsule and Android Liquid Glass. Copyright 
 | Kalam (Bold) | SIL Open Font License 1.1 | Indian Type Foundry | <https://github.com/google/fonts/tree/main/ofl/kalam> |
 | Material Icons | Apache-2.0 | Google LLC | <https://fonts.google.com/icons> |
 | Lucide icons | ISC | Lucide contributors | <https://github.com/lucide-icons/lucide> |
-| Noob Music name, wordmark and launcher icon | © 2026 Harish | Harish | Original artwork, not third-party |
+| Upstream Noob Music launcher icon & name | © 2026 Harish | Harish | Original upstream artwork retained in fork |
 
 The font files are in `app/src/main/res/font/`. Icons are generated as vector drawables in `app/src/main/res/drawable/`; their paths are not hand-typed.
 
