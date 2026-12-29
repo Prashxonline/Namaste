@@ -215,7 +215,7 @@
     <string name="settings_skip_silence">Skip silence</string>
     <string name="settings_skip_silence_body">Jumps over silent gaps inside songs.</string>
     <string name="settings_about_body">Namaste plays the music you download inside the app. No account, no sign-in.</string>
-    <string name="settings_licences">Plus Jakarta Sans &amp; Rozha One (SIL Open Font License 1.1). Material Icons, AndroidX and Media3, Backdrop and Capsule by Kyant0 (Apache License 2.0). Full licence texts ship in docs/licenses.</string>
+    <string name="settings_licences">Plus Jakarta Sans &amp; Kalam Bold (SIL Open Font License 1.1). Material Icons, AndroidX and Media3 (Apache License 2.0). NewPipe Extractor (GPL-3.0). Full licence texts ship in docs/licenses and THIRD_PARTY_NOTICES.md.</string>
 
     <!-- F-98: universal song actions (menu + details) -->
     <string name="menu_play_now">Play now</string>

@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.backupRequest.collect { request ->
                     when (request) {
-                        BackupRequest.Export -> runCatching { exportBackup.launch("noobmusic-backup.json") }
+                        BackupRequest.Export -> runCatching { exportBackup.launch("namaste-backup.json") }
                             .onFailure { viewModel.clearBackupRequest() }
                         BackupRequest.Import -> runCatching {
                             importBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))

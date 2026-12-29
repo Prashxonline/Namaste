@@ -78,16 +78,19 @@ class ListenLog(context: Context) {
 
     private fun persist() {
         version++
-        val json = JSONArray()
-        for (e in entries) {
-            json.put(
-                JSONObject()
-                    .put("k", e.key).put("t", e.title).put("a", e.artist)
-                    .put("v", e.videoId.orEmpty()).put("i", e.songId)
-                    .put("u", e.thumbUri.orEmpty()).put("p", e.playedMs).put("at", e.at),
-            )
+        val snapshot = entries.toList()
+        ioExecutor.execute {
+            val json = JSONArray()
+            for (e in snapshot) {
+                json.put(
+                    JSONObject()
+                        .put("k", e.key).put("t", e.title).put("a", e.artist)
+                        .put("v", e.videoId.orEmpty()).put("i", e.songId)
+                        .put("u", e.thumbUri.orEmpty()).put("p", e.playedMs).put("at", e.at),
+                )
+            }
+            prefs.edit().putString(KEY_JSON, json.toString()).apply()
         }
-        prefs.edit().putString(KEY_JSON, json.toString()).apply()
     }
 
     private fun load() {
@@ -116,6 +119,9 @@ class ListenLog(context: Context) {
         const val MIN_PLAYED_MS = 30_000L
         private const val CAP = 3000
         private const val KEY_JSON = "listens"
+        private val ioExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "listen-log-io").apply { isDaemon = true }
+        }
     }
 }
 

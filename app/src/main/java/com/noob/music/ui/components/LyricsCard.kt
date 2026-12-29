@@ -82,7 +82,7 @@ fun renderLyricsCard(
     canvas.drawText(android.text.TextUtils.ellipsize(title, titlePaint, textWidth.toFloat(), android.text.TextUtils.TruncateAt.END).toString(), pad.toFloat(), y + 44f, titlePaint)
     canvas.drawText(android.text.TextUtils.ellipsize(artist, artistPaint, textWidth.toFloat(), android.text.TextUtils.TruncateAt.END).toString(), pad.toFloat(), y + 100f, artistPaint)
     val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = soft; textSize = 30f }
-    canvas.drawText("NoobMusic", pad.toFloat(), y + 158f, brand)
+    canvas.drawText("Namaste", pad.toFloat(), y + 158f, brand)
     return bitmap
 }
 

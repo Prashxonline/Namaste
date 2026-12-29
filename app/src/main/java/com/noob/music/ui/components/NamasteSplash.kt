@@ -313,22 +313,26 @@ fun NamasteSplashOverlay(onFinished: () -> Unit) {
             }
             .background(colors.canvas)
             .drawBehind {
-                val center = Offset(size.width * 0.5f, size.height * 0.43f)
                 val baseAlpha = (0.28f + 0.72f * glowOpen + breathWave * 1.4f).coerceIn(0f, 1f)
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(amberGlow.copy(alpha = amberGlow.alpha * baseAlpha), Color.Transparent),
-                        center = Offset(size.width * 0.5f, size.height * 0.46f),
-                        radius = size.minDimension * (0.72f + 0.10f * glowOpen + breathWave * 0.25f),
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(roseGlow.copy(alpha = roseGlow.alpha * baseAlpha), Color.Transparent),
-                        center = center,
-                        radius = size.minDimension * (0.48f + 0.06f * glowOpen + breathWave * 0.20f),
-                    ),
-                )
+                val amberCenter = Offset(size.width * 0.5f, size.height * 0.46f)
+                val roseCenter = Offset(size.width * 0.5f, size.height * 0.43f)
+                val amberR = size.minDimension * (0.72f + 0.10f * glowOpen + breathWave * 0.25f)
+                val roseR = size.minDimension * (0.48f + 0.06f * glowOpen + breathWave * 0.20f)
+                // Zero-allocation concentric radial glow rings (avoids per-frame Brush creation on low-end GPUs).
+                for (step in 0..3) {
+                    val f = 1f - step * 0.22f
+                    val layerAlpha = baseAlpha * (0.28f + step * 0.12f)
+                    drawCircle(
+                        color = amberGlow.copy(alpha = amberGlow.alpha * layerAlpha),
+                        radius = amberR * f,
+                        center = amberCenter,
+                    )
+                    drawCircle(
+                        color = roseGlow.copy(alpha = roseGlow.alpha * layerAlpha),
+                        radius = roseR * f,
+                        center = roseCenter,
+                    )
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -502,13 +506,20 @@ fun NamasteSplashOverlay(onFinished: () -> Unit) {
                         val x = FLOWER_CX + cos(m.angleRad) * m.distance * eu + sin(u * 5f) * m.drift * u
                         val y = FLOWER_CY + sin(m.angleRad) * m.distance * eu - u * 24f * m.riseSpeed
                         val fade = if (u < 0.22f) u / 0.22f else (1f - u) / 0.78f
+                        // Zero-allocation soft halo + bright golden core per pollen mote.
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFFFFE0AE).copy(alpha = 0.85f * fade), accentColor.copy(alpha = 0.45f * fade), Color.Transparent),
-                                center = Offset(x, y),
-                                radius = m.radius * 2.4f,
-                            ),
+                            color = accentColor.copy(alpha = 0.26f * fade),
                             radius = m.radius * 2.4f,
+                            center = Offset(x, y),
+                        )
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.48f * fade),
+                            radius = m.radius * 1.4f,
+                            center = Offset(x, y),
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFE0AE).copy(alpha = 0.90f * fade),
+                            radius = m.radius * 0.72f,
                             center = Offset(x, y),
                         )
                     }

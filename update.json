@@ -8,9 +8,9 @@
   "sha256": "ede3da984168e51dd5ae067a7da717cdc149efde8fd2b1c6ac0af365fa149837",
   "sizeBytes": 12309415,
   "changelog": [
-    "Redesigned UI with Rozha One Hindi wordmark and splash screen",
-    "Split bottom navigation pill with circular Search button",
-    "Resumable offline downloads and audio loudness normalization",
-    "Android 8 to 12 compatibility fix via core library desugaring"
+    "Redesigned UI with Kalam Bold Hindi wordmark and organic blooming splash screen",
+    "Immersive full-bleed Now Playing screen with animated wavy seek bar",
+    "Fast direct InnerTube playback with 128 MB audio cache and look-ahead prefetch",
+    "Resumable offline downloads, loudness normalization, and Android 8 to 12 desugaring"
   ]
 }

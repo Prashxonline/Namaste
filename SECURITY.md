@@ -1,12 +1,12 @@
 # Security policy
 
-Noob Music handles local music, optional service credentials and an in-app APK installer. If you find a security problem, please report it privately so it can be fixed before it is public.
+Namaste handles local music, optional service credentials and an in-app APK installer. If you find a security problem, please report it privately so it can be fixed before it is public.
 
 ## Supported versions
 
 | Version | Supported |
 |---|---|
-| 1.1.x (latest) | Yes |
+| 1.2.x (latest) | Yes |
 | Older versions | No — please update first |
 
 Only builds from this repository's [Releases](https://github.com/Prashxonline/Namaste/releases) or built from this source are supported. Re-signed, modified or repackaged builds are not.
@@ -25,7 +25,7 @@ If private reporting is unavailable, open a minimal public issue asking for a pr
 
 ## What to include
 
-- Noob Music version (`Settings > About`) and install source
+- Namaste version (`Settings > About`) and install source
 - Device model and Android version
 - A clear description of the problem and its impact
 - Steps to reproduce, or a proof of concept
@@ -48,7 +48,7 @@ In scope:
 Out of scope:
 
 - The terms of service of YouTube, Google, LRCLIB, ListenBrainz, Subsonic or any lyrics provider
-- Bugs in upstream projects (report those to NewPipe Extractor, AndroidX, Media3, Backdrop, Capsule or FloatingTabBar)
+- Bugs in upstream projects (report those to NewPipe Extractor, AndroidX, or Media3)
 - Third-party service outages, rate limits or account bans
 - Physical access to an unlocked device, rooted devices, or malware with existing device access
 - Attacks that require the user to install a modified APK from an untrusted source
