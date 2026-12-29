@@ -191,7 +191,7 @@ private fun OfflineHomeContent(
                         .clip(CircleShape)
                         .background(colors.surface)
                         .border(Dimens.hairline, colors.accent.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -223,8 +223,7 @@ private fun OfflineHomeContent(
                         .fillMaxWidth()
                         .padding(horizontal = Dimens.screenEdge)
                         .clip(rowShape)
-                        .background(colors.surface)
-                        .border(Dimens.hairline, colors.divider, rowShape),
+                        .background(colors.surface),
                 ) {
                     SongRow(
                         song = song,

@@ -98,7 +98,6 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
     var showLicences by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
     val updateState by AppUpdater.state.collectAsStateWithLifecycle()
-    val haptics = LocalAppHaptics.current
     androidx.compose.runtime.LaunchedEffect(Unit) { AppUpdater.init(context) }
 
     Column(
@@ -146,10 +145,10 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
             Spacer(Modifier.height(Dimens.md))
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(Dimens.radiusSmall))
+                    .clip(CircleShape)
                     .background(colors.surfaceRaised)
-                    .border(Dimens.hairline, colors.divider, RoundedCornerShape(Dimens.radiusSmall))
-                    .padding(horizontal = Dimens.sm, vertical = Dimens.xs),
+                    .border(Dimens.hairline, colors.divider, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 AppText(
                     text = stringResource(R.string.about_version, version),
@@ -249,7 +248,6 @@ fun AboutPage(actions: MusicActions, onOpenPrivacy: () -> Unit) {
                 subtitle = updateSubtitle,
                 chevron = false,
             ) {
-                haptics.tap()
                 if (updateState.release != null && updateState.stage != UpdateStage.Checking) {
                     AppUpdater.showSheet()
                 } else {

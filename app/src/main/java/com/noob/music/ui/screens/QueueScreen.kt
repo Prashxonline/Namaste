@@ -7,11 +7,13 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -250,7 +253,10 @@ fun QueuePanel(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = Dimens.xl),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
             ) {
                 itemsIndexed(queue, key = { index, item -> "${item.mediaId}#$index" }) { index, item ->
                     val song = item.mediaId.toLongOrNull()?.let { songsById[it] }
@@ -611,9 +617,9 @@ private fun QueueRow(
 private fun OriginChip(label: String) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(CircleShape)
             .background(AppTheme.colors.surfaceHigh)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     ) {
         AppText(
             text = label,

@@ -163,7 +163,7 @@ private fun FilterRow(selected: SearchFilter, showOnline: Boolean, onSelect: (Se
         horizontalArrangement = Arrangement.spacedBy(Dimens.sm),
         modifier = Modifier.padding(bottom = Dimens.sm),
     ) {
-        itemsIndexed(filters) { i, f ->
+        itemsIndexed(filters, key = { _, f -> f.name }) { i, f ->
             SelectChip(text = labels[i], selected = f == selected, onClick = { onSelect(f) })
         }
     }

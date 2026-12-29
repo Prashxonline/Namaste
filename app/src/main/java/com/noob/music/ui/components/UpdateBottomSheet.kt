@@ -394,9 +394,10 @@ private fun SheetOutlineButton(
     val colors = AppTheme.colors
     Box(
         modifier
-            .height(40.dp)
+            .height(Dimens.touchTarget)
+            .focusRing(CircleShape)
             .clip(CircleShape)
-            .border(Dimens.hairline, colors.divider, CircleShape)
+            .border(Dimens.hairline, colors.controlOutline.copy(alpha = 0.55f), CircleShape)
             .clickableScale(pressedScale = 0.97f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

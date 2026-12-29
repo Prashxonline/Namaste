@@ -119,7 +119,7 @@ private fun LibraryHeader(view: ViewState, actions: MusicActions, isFavourites: 
             )
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(Dimens.touchTarget)
                     .clip(CircleShape)
                     .background(colors.surface)
                     .border(Dimens.hairline, colors.divider, CircleShape),
@@ -428,8 +428,7 @@ private fun SongList(
                         .fillMaxWidth()
                         .padding(horizontal = Dimens.screenEdge)
                         .clip(rowShape)
-                        .background(colors.surface)
-                        .border(Dimens.hairline, colors.divider, rowShape),
+                        .background(colors.surface),
                 ) {
                     SongRow(
                         song = song,

@@ -350,7 +350,7 @@ fun MusicApp(
     val railMode = configuration.screenWidthDp >= 600 && configuration.screenWidthDp > configuration.screenHeightDp
     val railInset = if (railMode && browsing) com.noob.music.ui.components.NavRailInset else 0.dp
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomInset = (if (browsing && !railMode) Dimens.bottomNavHeight + Dimens.sm + navInset else 0.dp) +
+    val bottomInset = (if (browsing && !railMode) 56.dp + Dimens.md + navInset else 0.dp) +
         (if (browsing && playback.hasItem) Dimens.miniPlayerHeight + Dimens.md else 0.dp)
 
     val songTint = if (settings.ambience) com.noob.music.ui.components.rememberArtworkTint(currentSong?.artworkUri) else null
