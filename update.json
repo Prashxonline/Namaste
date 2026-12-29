@@ -5,12 +5,12 @@
   "forceUpdate": false,
   "apkUrl": "https://github.com/Prashxonline/Namaste/releases/download/v1.2/NamasteMusic.apk",
   "releaseUrl": "https://github.com/Prashxonline/Namaste/releases/tag/v1.2",
-  "sha256": "ede3da984168e51dd5ae067a7da717cdc149efde8fd2b1c6ac0af365fa149837",
-  "sizeBytes": 12309415,
+  "sha256": "5f3b6873371f5b45d798404254e61fa0a805471dc0e263857ee7923fb5fdff82",
+  "sizeBytes": 12349200,
   "changelog": [
-    "Redesigned UI with Kalam Bold Hindi wordmark and organic blooming splash screen",
-    "Immersive full-bleed Now Playing screen with animated wavy seek bar",
-    "Fast direct InnerTube playback with 128 MB audio cache and look-ahead prefetch",
-    "Resumable offline downloads, loudness normalization, and Android 8 to 12 desugaring"
+    "Organic spring-physics blooming hibiscus splash with Kalam Bold Hindi wordmark",
+    "Unified solid Now Playing player UI matching dark and light themes",
+    "Fast direct InnerTube playback (ANDROID_VR), 128 MB cache, and LibraryTree playback fix",
+    "Hardened in-app updater, Keystore AES-256-GCM credentials, and WCAG 2.2 AA contrast"
   ]
 }
