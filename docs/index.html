@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Namaste (नमस्ते) — Offline-First Open-Source Android Music Player</title>
+  <meta name="description" content="Namaste is a free, ad-free, open-source offline-first Android music player built with Kotlin, Jetpack Compose, and Media3. Download YouTube Music tracks offline with no account or tracking." />
+  <meta name="theme-color" content="#0B0B0C" />
+  <link rel="canonical" href="https://prashxonline.github.io/Namaste/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Namaste (नमस्ते) — Offline-First Android Music Player" />
+  <meta property="og:description" content="Free, ad-free, GPL-3.0 Android music player built with Kotlin, Jetpack Compose, and Media3. Offline playback, resumable downloads, and no account required." />
+  <meta property="og:url" content="https://prashxonline.github.io/Namaste/" />
+  <meta property="og:image" content="https://prashxonline.github.io/Namaste/screenshots/hero.png" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Namaste (नमस्ते) — Offline-First Android Music Player" />
+  <meta name="twitter:description" content="Open-source, ad-free Android music player with offline playback and fast YouTube Music streaming." />
+  <meta name="twitter:image" content="https://prashxonline.github.io/Namaste/screenshots/hero.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Namaste",
+    "alternateName": "नमस्ते",
+    "operatingSystem": "ANDROID",
+    "applicationCategory": "MusicApplication",
+    "softwareVersion": "1.2",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "codeRepository": "https://github.com/Prashxonline/Namaste",
+    "downloadUrl": "https://github.com/Prashxonline/Namaste/releases/latest",
+    "image": "https://prashxonline.github.io/Namaste/screenshots/hero.png",
+    "description": "Free, ad-free, open-source offline-first Android music player built with Kotlin, Jetpack Compose, and Media3.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does Namaste require a Google account or sign-in?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Search, streaming, offline downloads, playlists, and lyrics work without any account or sign-in."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does offline playback work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Tracks downloaded inside Namaste are saved in app-private storage with resumable downloads. No storage permission is needed, and when your phone goes offline the home screen switches to show downloaded songs only."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Namaste free and open source?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Namaste is licensed under GPL-3.0 with no ads, analytics SDKs, or remote crash reporting. Releases are distributed directly on GitHub."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --canvas: #0B0B0C;
+      --surface: #131315;
+      --raised: #1B1B1E;
+      --ink: #F2EFEA;
+      --muted: #A39E96;
+      --divider: rgba(255,255,255,0.09);
+      --accent: #F08A4B;
+      --on-accent: #170C05;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 0 20px 64px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header {
+      text-align: center;
+      padding: 64px 0 36px;
+    }
+    .brand-hi {
+      font-family: "Kalam", "Noto Sans Devanagari", sans-serif;
+      font-size: clamp(3rem, 7vw, 4.4rem);
+      line-height: 1.18;
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 1.08rem;
+      max-width: 600px;
+      margin: 12px auto 26px;
+    }
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 24px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    .btn-secondary {
+      background: var(--raised);
+      color: var(--ink);
+      border: 1px solid var(--divider);
+    }
+    .hero-img {
+      width: 100%;
+      height: auto;
+      display: block;
+      margin: 34px auto 0;
+      border-radius: 20px;
+    }
+    section { margin-top: 56px; }
+    h2 {
+      font-size: 1.45rem;
+      margin-bottom: 18px;
+      letter-spacing: -0.02em;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .card h3 { font-size: 1rem; margin-bottom: 6px; }
+    .card p { color: var(--muted); font-size: 0.92rem; }
+    .faq { display: flex; flex-direction: column; gap: 12px; }
+    footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--divider);
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand-hi">नमस्ते</div>
+      <h1>Namaste Music Player for Android</h1>
+      <p class="sub">Free, ad-free, open-source offline-first music player built with Kotlin, Jetpack Compose, and Media3. Search YouTube Music, save tracks offline, and keep listening with no account.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Prashxonline/Namaste/releases/latest">Download APK (v1.2)</a>
+        <a class="btn btn-secondary" href="https://github.com/Prashxonline/Namaste">View Source on GitHub</a>
+      </div>
+      <img class="hero-img" src="screenshots/hero.png" alt="Namaste Android music player home, now playing, and search screens" />
+    </header>
+
+    <section>
+      <h2>What makes it fast and quiet</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Offline-first playback</h3>
+          <p>Downloaded songs live in app-private storage with resumable downloads. No storage permission required.</p>
+        </article>
+        <article class="card">
+          <h3>Fast direct streaming</h3>
+          <p>Direct InnerTube stream resolution with a 128 MB audio cache and look-ahead prefetch for instant replay.</p>
+        </article>
+        <article class="card">
+          <h3>No ads or tracking</h3>
+          <p>Zero ad SDKs, analytics, or remote crash reporting. Open-source under GPL-3.0.</p>
+        </article>
+        <article class="card">
+          <h3>Immersive Compose UI</h3>
+          <p>Warm Obsidian and Paper themes, Kalam Bold Hindi wordmark, animated wavy seek bar, and full-bleed artwork.</p>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>Frequently asked questions</h2>
+      <div class="faq">
+        <article class="card">
+          <h3>Does Namaste require a Google account or sign-in?</h3>
+          <p>No. Search, streaming, offline downloads, playlists, and lyrics work without any account or sign-in.</p>
+        </article>
+        <article class="card">
+          <h3>How does offline playback work?</h3>
+          <p>Tracks downloaded inside Namaste are saved in app-private storage with resumable downloads. When connectivity drops, the home screen switches to show downloaded songs only.</p>
+        </article>
+        <article class="card">
+          <h3>Is Namaste free and open source?</h3>
+          <p>Yes. Namaste is licensed under GPL-3.0 with verified SHA-256 APK releases published directly on GitHub.</p>
+        </article>
+      </div>
+    </section>
+
+    <footer>
+      <span>Namaste (GPL-3.0) · Android 8.0+</span>
+      <span><a href="https://github.com/Prashxonline/Namaste/releases">Releases</a> · <a href="https://github.com/Prashxonline/Namaste/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/Prashxonline/Namaste/blob/main/SECURITY.md">Security</a></span>
+    </footer>
+  </main>
+</body>
+</html>

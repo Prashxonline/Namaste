@@ -23,7 +23,7 @@
   <img src="docs/screenshots/hero.png" width="900" alt="Namaste home, now playing, and search screens">
 </div>
 
-Namaste searches YouTube Music through NewPipe Extractor, saves tracks to app-private storage, and plays downloaded files offline with no ads, analytics, or mandatory account. When the phone loses connectivity, the home screen switches to show downloaded songs only.
+Namaste is a free, open-source, ad-free offline-first YouTube Music player for Android — a lightweight alternative to bloated streaming apps. It searches YouTube Music through direct InnerTube and NewPipe Extractor, caches streams locally, saves tracks to app-private storage, and plays downloaded files offline with no ads, analytics, or mandatory account. When the phone loses connectivity, the home screen switches to show downloaded songs only.
 
 This project is a GPL-3.0 fork of [Noob Music](https://github.com/playboy-gg/Noob%20Music) with a redesigned interface, Devanagari wordmark typography (`Kalam Bold`), Android 11 desugaring support, resumable downloads, stream URL caching, and audio loudness normalization.
 
@@ -180,6 +180,20 @@ Namaste has no analytics SDK, no advertising SDK, and no account requirement. `a
 - Icons: Material Icons (Apache-2.0) and Lucide (ISC)
 
 Full license texts and dependency notices live in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`docs/licenses/`](docs/licenses/).
+
+## FAQ
+
+### Does Namaste require a Google account or sign-in?
+No. Search, streaming, offline downloads, playlists, and lyrics work without any account or sign-in.
+
+### How does offline playback work?
+Tracks downloaded inside Namaste are saved in app-private storage with resumable downloads. No storage permission is needed, and when your phone goes offline the home screen switches to show downloaded songs only.
+
+### Is Namaste free, ad-free, and safe to install?
+Yes. Namaste is licensed under GPL-3.0 with no ads, analytics SDKs, or remote crash reporting. APKs are published on GitHub Releases with SHA-256 checksums, and the in-app updater verifies checksum, package name, version code, and signing certificate before handing an update to Android's installer.
+
+### What Android versions are supported?
+Android 8.0 (API 26) and newer, including Android 8 to 12 via core library desugaring.
 
 ## License
 
