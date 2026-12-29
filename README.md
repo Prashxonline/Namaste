@@ -25,7 +25,7 @@
 
 Namaste searches YouTube Music through NewPipe Extractor, saves tracks to app-private storage, and plays downloaded files offline with no ads, analytics, or mandatory account. When the phone loses connectivity, the home screen switches to show downloaded songs only.
 
-This project is a GPL-3.0 fork of [Noob Music](https://github.com/playboy-gg/Noob%20Music) with a redesigned interface, Devanagari wordmark typography (`Rozha One`), Android 11 desugaring support, resumable downloads, stream URL caching, and audio loudness normalization.
+This project is a GPL-3.0 fork of [Noob Music](https://github.com/playboy-gg/Noob%20Music) with a redesigned interface, Devanagari wordmark typography (`Kalam Bold`), Android 11 desugaring support, resumable downloads, stream URL caching, and audio loudness normalization.
 
 ## Download
 
@@ -95,7 +95,7 @@ Get the latest APK (`v1.2`, Android 8.0+) from **[GitHub Releases](https://githu
 ### Interface and accessibility
 
 - Light and dark themes, adjustable corner style, compact song row toggle, and haptic strength setting (`Soft` / `Crisp`)
-- `Rozha One` display font for the `नमस्ते` wordmark and splash screen
+- `Kalam Bold` display font for the `नमस्ते` wordmark and splash screen
 - Split bottom navigation pill (`Home`, `Library`) with a dedicated circular Search button, paired with a capsule mini player and circular progress ring
 - 48 dp minimum touch targets, content descriptions on icon-only controls, `strings.xml` localization, and Reduce Motion support
 
@@ -161,7 +161,7 @@ app/src/main/java/com/noob/music/
   data/        repositories, stream cache, downloads, lyrics, accounts, scorer
   playback/    MediaSessionService, PlayerConnection, audio normalization, widget
   ui/          MusicApp, MusicViewModel, screens, components, theme, glass, motion
-app/src/main/res/   strings, icons, Rozha One and Plus Jakarta Sans fonts
+app/src/main/res/   strings, icons, Kalam Bold and Plus Jakarta Sans fonts
 app/src/test/       30 JVM unit test files
 docs/               screenshots, third-party license texts, release notes
 ```
@@ -176,7 +176,7 @@ Namaste has no analytics SDK, no advertising SDK, and no account requirement. `a
 - [vivi-music](https://github.com/vivizzz007/vivi-music) (GPL-3.0): reference for the bounded LRU stream URL cache and Android-safe loudness normalization math
 - [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0): YouTube Music extraction
 - Vendored Apache-2.0 source: [Backdrop](https://github.com/Kyant0/backdrop), [Capsule](https://github.com/Kyant0/Capsule), [Android Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant0, and [FloatingTabBar](https://github.com/elyesmansour/compose-floating-tab-bar) by Elyes Mansour
-- Fonts: [Rozha One](https://github.com/google/fonts/tree/main/ofl/rozhaone) (SIL OFL 1.1) and [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (SIL OFL 1.1)
+- Fonts: [Kalam](https://github.com/google/fonts/tree/main/ofl/kalam) (SIL OFL 1.1) and [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (SIL OFL 1.1)
 - Icons: Material Icons (Apache-2.0) and Lucide (ISC)
 
 Full license texts and dependency notices live in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`docs/licenses/`](docs/licenses/).

@@ -43,7 +43,7 @@ Copyright 2025 Kyant0 for Backdrop, Capsule and Android Liquid Glass. Copyright 
 | Asset | Licence | Copyright | Source |
 |---|---|---|---|
 | Plus Jakarta Sans | SIL Open Font License 1.1 | Tokotype | <https://github.com/tokotype/PlusJakartaSans> |
-| Rozha One | SIL Open Font License 1.1 | Indian Type Foundry | <https://github.com/google/fonts/tree/main/ofl/rozhaone> |
+| Kalam (Bold) | SIL Open Font License 1.1 | Indian Type Foundry | <https://github.com/google/fonts/tree/main/ofl/kalam> |
 | Material Icons | Apache-2.0 | Google LLC | <https://fonts.google.com/icons> |
 | Lucide icons | ISC | Lucide contributors | <https://github.com/lucide-icons/lucide> |
 | Noob Music name, wordmark and launcher icon | © 2026 Harish | Harish | Original artwork, not third-party |

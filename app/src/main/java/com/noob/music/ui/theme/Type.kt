@@ -18,9 +18,9 @@ val NoobMusicFont = FontFamily(
     Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
 )
 
-/** Rozha One (SIL Open Font License) — high-contrast Devanagari display font for the "नमस्ते" wordmark. */
+/** Kalam Bold (SIL Open Font License) — expressive handwritten Devanagari font for the "नमस्ते" wordmark. */
 val HindiBrandFont = FontFamily(
-    Font(R.font.rozha_one_regular, FontWeight.Normal),
+    Font(R.font.kalam_bold, FontWeight.Bold),
 )
 
 /**
@@ -32,9 +32,9 @@ data class AppType(
     /** Devanagari brand wordmark ("नमस्ते") on Home header. */
     val brandTitle: TextStyle = TextStyle(
         fontFamily = HindiBrandFont,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        fontWeight = FontWeight.Normal,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold,
     ),
     /** Screen titles on Home / Library / Search / About. */
     val display: TextStyle = TextStyle(
