@@ -27,7 +27,13 @@ import kotlin.concurrent.thread
 class NowPlayingWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        draw(context, manager, appWidgetIds, loadArt(context))
+        val app = context.applicationContext
+        // Draw cached metadata immediately on the main thread; decode artwork off-thread to avoid ANR/NetworkOnMainThread.
+        draw(app, manager, appWidgetIds, null)
+        thread(name = "widget-art-update") {
+            val bitmap = loadArt(app)
+            if (bitmap != null) draw(app, manager, appWidgetIds, bitmap)
+        }
     }
 
     companion object {

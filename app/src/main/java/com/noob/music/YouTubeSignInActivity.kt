@@ -1,7 +1,9 @@
 package com.noob.music
 
 import android.app.Activity
+import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -11,6 +13,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.noob.music.data.AccountStore
 import com.noob.music.data.YouTubeAccount
 
@@ -22,6 +26,7 @@ import com.noob.music.data.YouTubeAccount
 class YouTubeSignInActivity : Activity() {
 
     private lateinit var web: WebView
+    private var backCallback: OnBackInvokedCallback? = null
 
     @Suppress("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +61,8 @@ class YouTubeSignInActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (url == null || !url.startsWith(YouTubeAccount.ORIGIN)) return
+                val host = url?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() }
+                if (host != "music.youtube.com") return
                 val cookie = CookieManager.getInstance().getCookie(YouTubeAccount.ORIGIN).orEmpty()
                 if (YouTubeAccount.isSignedIn(cookie)) {
                     AccountStore(this@YouTubeSignInActivity).youTubeCookie = cookie
@@ -65,6 +71,13 @@ class YouTubeSignInActivity : Activity() {
                     finish()
                 }
             }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val cb = OnBackInvokedCallback {
+                if (web.canGoBack()) web.goBack() else finish()
+            }
+            backCallback = cb
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
         }
         web.loadUrl(YouTubeAccount.SIGN_IN_URL)
     }
@@ -75,6 +88,10 @@ class YouTubeSignInActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null
+        }
         // The WebView must not outlive the activity: it holds the page and its script engine.
         (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
@@ -82,16 +99,22 @@ class YouTubeSignInActivity : Activity() {
     }
 
     companion object {
+        private val ALLOWED_AUTH_HOSTS = setOf(
+            "music.youtube.com",
+            "www.youtube.com",
+            "youtube.com",
+            "accounts.youtube.com",
+            "accounts.google.com",
+            "myaccount.google.com",
+            "ssl.gstatic.com",
+            "www.gstatic.com",
+            "fonts.gstatic.com",
+            "lh3.googleusercontent.com",
+        )
+
         private fun isAllowedAuthHost(host: String): Boolean {
             if (host.isBlank()) return false
-            return host == "music.youtube.com" ||
-                host == "www.youtube.com" ||
-                host == "youtube.com" ||
-                host.endsWith(".youtube.com") ||
-                host == "accounts.google.com" ||
-                host == "myaccount.google.com" ||
-                host.endsWith(".google.com") ||
-                host.endsWith(".gstatic.com")
+            return host in ALLOWED_AUTH_HOSTS
         }
 
         /** Forgets the web session too, so the next sign-in starts clean. */

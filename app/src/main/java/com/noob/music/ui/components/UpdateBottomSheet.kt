@@ -62,7 +62,6 @@ import java.util.Locale
 fun UpdateBottomSheetHost() {
     val state by AppUpdater.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val haptics = LocalAppHaptics.current
     val colors = AppTheme.colors
     val motion = AppTheme.motion
     val release = state.release
@@ -103,9 +102,14 @@ fun UpdateBottomSheetHost() {
             exit = if (motion.reduce) fadeOut() else slideOutVertically(tween(motion.short)) { it } + fadeOut(tween(motion.short)),
         ) {
             if (release != null) {
-                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                val notesShape = RoundedCornerShape(16.dp)
-                val readyColor = if (colors.canvas.luminance() > 0.5f) Color(0xFF2E8B70) else Color(0xFF58C2A2)
+                val sheetShape = RoundedCornerShape(
+                    topStart = AppTheme.corners.large + 8.dp,
+                    topEnd = AppTheme.corners.large + 8.dp,
+                    bottomStart = AppTheme.corners.large + 4.dp,
+                    bottomEnd = AppTheme.corners.large + 4.dp,
+                )
+                val notesShape = RoundedCornerShape(AppTheme.corners.large)
+                val readyColor = if (colors.canvas.luminance() > 0.5f) Color(0xFF22735B) else Color(0xFF58C2A2)
                 val primaryBg = if (state.stage == UpdateStage.ReadyToInstall) readyColor else colors.accent
                 val onPrimary = if (primaryBg.luminance() > 0.45f) Color(0xFF120B06) else Color(0xFFFFFBF7)
                 val sizeLabel = if (release.sizeBytes > 0L) {
@@ -307,7 +311,6 @@ fun UpdateBottomSheetHost() {
                                 enabled = state.stage != UpdateStage.Downloading && state.stage != UpdateStage.Verifying,
                                 pressedScale = 0.98f,
                             ) {
-                                haptics.tap()
                                 when (state.stage) {
                                     UpdateStage.ReadyToInstall -> AppUpdater.installUpdate(context)
                                     UpdateStage.Available, UpdateStage.Failed -> AppUpdater.startDownload(context)
@@ -342,7 +345,6 @@ fun UpdateBottomSheetHost() {
                                 text = stringResource(R.string.update_cancel),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                haptics.tap()
                                 AppUpdater.cancelDownload()
                             }
                         }
@@ -352,7 +354,6 @@ fun UpdateBottomSheetHost() {
                                 text = stringResource(R.string.update_later),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                haptics.tap()
                                 AppUpdater.dismissLater()
                             }
                             SheetOutlineButton(
@@ -363,7 +364,6 @@ fun UpdateBottomSheetHost() {
                                 },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                haptics.tap()
                                 if (state.stage == UpdateStage.Failed) {
                                     AppUpdater.openReleasePage(context)
                                 } else {
@@ -376,7 +376,6 @@ fun UpdateBottomSheetHost() {
                             text = stringResource(R.string.update_open_page),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            haptics.tap()
                             AppUpdater.openReleasePage(context)
                         }
                     }

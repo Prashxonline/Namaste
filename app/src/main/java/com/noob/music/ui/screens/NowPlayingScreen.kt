@@ -57,9 +57,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -837,10 +841,32 @@ private fun ImmersiveSeekSection(
         val waveLenPx = with(density) { 30.dp.toPx() }
         val wavePath = remember { Path() }
 
+        val seekLabel = stringResource(R.string.seek_label)
+        val seekState = if (duration > 0L) {
+            stringResource(R.string.seek_state, formatTime(displayPosMs), formatTime(duration))
+        } else {
+            ""
+        }
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(Dimens.touchTarget)
+                .semantics {
+                    contentDescription = seekLabel
+                    if (seekState.isNotEmpty()) stateDescription = seekState
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = fraction.coerceIn(0f, 1f),
+                        range = 0f..1f,
+                    )
+                    if (duration > 0L) {
+                        setProgress { value ->
+                            val target = (value.coerceIn(0f, 1f) * duration).toLong()
+                            actions.seekTo(target)
+                            position.longValue = target
+                            true
+                        }
+                    }
+                }
                 .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(duration) {
                     if (duration <= 0L) return@pointerInput

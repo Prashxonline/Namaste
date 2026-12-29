@@ -43,4 +43,8 @@ class ArtworkBitmapLoader(context: Context) : BitmapLoader {
                     ?: throw FileNotFoundException("No artwork for $uri")
             },
         )
+
+    fun release() {
+        executor.shutdownNow()
+    }
 }

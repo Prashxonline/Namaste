@@ -540,7 +540,8 @@ class OnlineRepository(context: Context) {
             urlCache.invalidate(key)
         }
 
-        // Singleflight: if another coroutine is already resolving this exact key, await it.
+        // Singleflight: run extraction on a detached repository scope so cancelling a prefetch caller
+        // never aborts an active playback request awaiting the same key.
         var isOwner = false
         val deferred = if (!forceRefresh) {
             val existing = inFlightResolves[key]
@@ -563,51 +564,49 @@ class OnlineRepository(context: Context) {
         }
 
         val expectedGeneration = urlCache.generation(key)
-        try {
-            // Fast path: single InnerTube JSON POST (~300–600 ms, cipher-free direct HTTPS URL).
-            val fast = InnerTubeFallback.resolveAudio(videoId, quality, preferM4a = false)
-            val resolved: CachedStreamUrl
-            val ttlSeconds: Int
-            if (fast != null) {
-                fast.loudnessDb?.let { db -> synchronized(loudnessCache) { loudnessCache[videoId] = db } }
-                resolved = CachedStreamUrl(
-                    url = fast.url,
-                    requestHeaders = mapOf("User-Agent" to fast.userAgent),
-                )
-                ttlSeconds = fast.expiresInSeconds
-            } else {
-                // Fallback: full NewPipeExtractor resolution when direct clients fail or return non-OK.
-                init()
-                val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-                val best = pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = true)
-                    ?: pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = false)
-                val url = best?.content?.takeIf { it.isNotBlank() }
-                    ?: throw IOException("No audio stream for $videoId")
-                resolved = CachedStreamUrl(
-                    url = url,
-                    requestHeaders = mapOf("User-Agent" to USER_AGENT),
-                )
-                ttlSeconds = URL_TTL_SECONDS
-            }
+        metadataScope.launch {
+            try {
+                // Fast path: single InnerTube JSON POST (~300–600 ms, cipher-free direct HTTPS URL).
+                val fast = InnerTubeFallback.resolveAudio(videoId, quality, preferM4a = false)
+                val resolved: CachedStreamUrl
+                val ttlSeconds: Int
+                if (fast != null) {
+                    fast.loudnessDb?.let { db -> synchronized(loudnessCache) { loudnessCache[videoId] = db } }
+                    resolved = CachedStreamUrl(
+                        url = fast.url,
+                        requestHeaders = mapOf("User-Agent" to fast.userAgent),
+                    )
+                    ttlSeconds = fast.expiresInSeconds
+                } else {
+                    // Fallback: full NewPipeExtractor resolution when direct clients fail or return non-OK.
+                    init()
+                    val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+                    val best = pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = true)
+                        ?: pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = false)
+                    val url = best?.content?.takeIf { it.isNotBlank() }
+                        ?: throw IOException("No audio stream for $videoId")
+                    resolved = CachedStreamUrl(
+                        url = url,
+                        requestHeaders = mapOf("User-Agent" to USER_AGENT),
+                    )
+                    ttlSeconds = URL_TTL_SECONDS
+                }
 
-            urlCache.put(
-                key = key,
-                url = resolved.url,
-                expiresInSeconds = ttlSeconds,
-                requestHeaders = resolved.requestHeaders,
-                expectedGeneration = expectedGeneration,
-            )
-            deferred.complete(resolved)
-            resolved
-        } catch (e: CancellationException) {
-            deferred.cancel(e)
-            throw e
-        } catch (e: Throwable) {
-            deferred.completeExceptionally(e)
-            throw e
-        } finally {
-            inFlightResolves.remove(key, deferred)
+                urlCache.put(
+                    key = key,
+                    url = resolved.url,
+                    expiresInSeconds = ttlSeconds,
+                    requestHeaders = resolved.requestHeaders,
+                    expectedGeneration = expectedGeneration,
+                )
+                deferred.complete(resolved)
+            } catch (e: Throwable) {
+                deferred.completeExceptionally(e)
+            } finally {
+                inFlightResolves.remove(key, deferred)
+            }
         }
+        deferred.await()
     }
 
     /**

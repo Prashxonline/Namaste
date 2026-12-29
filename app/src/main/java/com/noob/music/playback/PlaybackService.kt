@@ -59,6 +59,7 @@ class PlaybackService : MediaLibraryService() {
     private var scrobbler: Scrobbler? = null
     private var songFade: SongFade? = null
     private var streamCache: SimpleCache? = null
+    private var artworkLoader: ArtworkBitmapLoader? = null
     private lateinit var store: PlaybackStore
     private lateinit var onlineRepo: OnlineRepository
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -167,9 +168,8 @@ class PlaybackService : MediaLibraryService() {
             OnlineRepository.invalidateCachedUrl(videoId)
             val quality = SettingsStore(this@PlaybackService).load().effectiveStreamQuality(this@PlaybackService)
             val cacheKey = "yt:$videoId/${quality.name}"
-            serviceScope.launch {
-                runCatching { streamCache?.removeResource(cacheKey) }
-            }
+            // Remove the corrupt/stale cache entry synchronously before prepare() so the retry won't re-read it.
+            runCatching { streamCache?.removeResource(cacheKey) }
             val resumeAt = player.currentPosition.coerceAtLeast(0L)
             player.seekTo(player.currentMediaItemIndex, resumeAt)
             player.prepare()
@@ -347,8 +347,10 @@ class PlaybackService : MediaLibraryService() {
         // F-222: a library session, so Android Auto and car screens can browse recent songs, favourites and playlists.
         val tree = LibraryTree(this, ::killApp)
         libraryTree = tree
+        val loader = ArtworkBitmapLoader(this)
+        artworkLoader = loader
         mediaSession = MediaLibrarySession.Builder(this, sessionPlayer, tree)
-            .setBitmapLoader(ArtworkBitmapLoader(this))
+            .setBitmapLoader(loader)
             .setSessionActivity(openApp)
             .setCustomLayout(PlaybackNotification.layout(this, player.repeatMode))
             .build()
@@ -389,6 +391,8 @@ class PlaybackService : MediaLibraryService() {
             player.release()
             release()
         }
+        artworkLoader?.release()
+        artworkLoader = null
         mediaSession = null
         runCatching { streamCache?.release() }
         streamCache = null

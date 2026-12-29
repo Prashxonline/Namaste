@@ -146,7 +146,7 @@ class LibraryTree(
         mediaItems: MutableList<MediaItem>,
     ): ListenableFuture<MutableList<MediaItem>> =
         Futures.immediateFuture(
-            mediaItems.map { item -> catalog[item.mediaId]?.toMediaItem() ?: item }.toMutableList(),
+            mediaItems.mapNotNull { item -> catalog[item.mediaId]?.toMediaItem() }.toMutableList(),
         )
 
     private fun children(parentId: String): List<MediaItem> = when {

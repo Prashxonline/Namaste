@@ -212,6 +212,7 @@ fun IconAction(
     Box(
         modifier = modifier
             .size(size)
+            .focusRing(CircleShape)
             .clickableScale(enabled = enabled, pressedScale = 0.88f, onClick = onClick)
             .then(
                 if (glass) {
@@ -220,7 +221,6 @@ fun IconAction(
                     Modifier.clip(CircleShape).background(container)
                 },
             )
-            .focusRing(CircleShape)
             .semantics { if (description != null) contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -289,10 +289,10 @@ fun GradientButton(
     Row(
         modifier = modifier
             .heightIn(min = Dimens.touchTarget)
+            .focusRing(shape)
             .clickableScale(pressedScale = 0.97f, onClick = onClick)
             .clip(shape)
             .background(colors.textPrimary)
-            .focusRing(shape)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = Dimens.xl, vertical = Dimens.md),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
@@ -328,11 +328,11 @@ fun TonalButton(
     Row(
         modifier = modifier
             .heightIn(min = Dimens.touchTarget)
+            .focusRing(shape)
             .clickableScale(pressedScale = 0.97f, onClick = onClick)
             .clip(shape)
             .background(bg)
             .then(if (accent) Modifier else Modifier.border(Dimens.hairline, colors.divider, shape))
-            .focusRing(shape)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = Dimens.lg, vertical = Dimens.md),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
@@ -369,11 +369,11 @@ fun SelectChip(
     Box(
         modifier = modifier
             .heightIn(min = Dimens.chipHeight)
+            .focusRing(shape)
             .clickableScale(role = Role.Tab, pressedScale = 0.97f, onClick = onClick)
             .clip(shape)
             .background(bg)
             .then(if (selected) Modifier else Modifier.border(Dimens.hairline, colors.divider, shape))
-            .focusRing(shape)
             .semantics { this.selected = selected }
             .padding(horizontal = Dimens.md),
         contentAlignment = Alignment.Center,
@@ -400,10 +400,10 @@ fun PlayPauseButton(
     Box(
         modifier = modifier
             .size(size)
+            .focusRing(CircleShape)
             .clickableScale(pressedScale = 0.95f, onClick = onClick)
             .clip(CircleShape)
             .background(colors.accent)
-            .focusRing(CircleShape)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

@@ -67,6 +67,10 @@ object PlaybackRuntime {
     private var normEnhancerMb = 0
     private var normVolumeScale = 1f
 
+    /** Effective loudness-normalization multiplier so fades never overwrite normalization. */
+    internal val currentVolumeScale: Float
+        get() = normVolumeScale
+
     private val _effects = MutableStateFlow(EffectsState())
     val effects: StateFlow<EffectsState> = _effects.asStateFlow()
 

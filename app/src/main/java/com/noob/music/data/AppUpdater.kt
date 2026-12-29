@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -273,7 +274,7 @@ object AppUpdater {
                 }
 
                 partFile.delete()
-                val conn = openSafeConnection(release.apkUrl, accept = "application/octet-stream")
+                val conn = openSafeConnection(release.apkUrl, accept = "application/octet-stream", enforceApkHost = true)
                 try {
                     val code = conn.responseCode
                     if (code !in 200..299) {
@@ -289,6 +290,7 @@ object AppUpdater {
                             while (true) {
                                 val read = input.read(buf)
                                 if (read == -1) break
+                                kotlin.coroutines.coroutineContext.ensureActive()
                                 output.write(buf, 0, read)
                                 copied += read
                                 if (total > 0L) {
@@ -349,6 +351,19 @@ object AppUpdater {
             _state.update { it.copy(stage = UpdateStage.Available, errorRes = null) }
             return
         }
+        val rel = _state.value.release
+        if (rel == null) {
+            _state.update { it.copy(stage = UpdateStage.Available, errorRes = null) }
+            return
+        }
+        // Re-verify APK integrity (SHA-256 + package + version + signing cert) right before handing to installer.
+        val verifyErr = verifyApk(app, apkFile, rel)
+        if (verifyErr != null) {
+            apkFile.delete()
+            downloadedApk = null
+            _state.update { it.copy(stage = UpdateStage.Failed, errorRes = verifyErr) }
+            return
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !app.packageManager.canRequestPackageInstalls()) {
             _state.update { it.copy(needsInstallPermission = true) }
@@ -377,9 +392,10 @@ object AppUpdater {
     }
 
     fun openReleasePage(context: Context) {
-        val url = _state.value.release?.releaseUrl ?: RELEASES_URL
+        val raw = _state.value.release?.releaseUrl ?: RELEASES_URL
+        val safeUrl = if (raw.startsWith("https://", ignoreCase = true)) raw else RELEASES_URL
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
             // No browser installed.
         }
@@ -480,12 +496,16 @@ object AppUpdater {
         }.getOrDefault("1.0" to 0L)
     }
 
+    private val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
+
     private fun verifyApk(context: Context, apkFile: File, release: UpdateRelease): Int? {
-        if (release.sha256 != null) {
-            val actual = sha256Hex(apkFile)
-            if (!actual.equals(release.sha256, ignoreCase = true)) {
-                return R.string.update_err_invalid
-            }
+        val expectedSha = release.sha256?.lowercase(Locale.ROOT)
+        if (expectedSha == null || !SHA256_REGEX.matches(expectedSha)) {
+            return R.string.update_err_invalid
+        }
+        val actual = sha256Hex(apkFile)
+        if (!actual.equals(expectedSha, ignoreCase = true)) {
+            return R.string.update_err_invalid
         }
 
         val pm = context.packageManager
@@ -507,7 +527,7 @@ object AppUpdater {
 
         val installedCerts = certDigests(installedInfo)
         val archiveCerts = certDigests(archiveInfo)
-        if (installedCerts.isNotEmpty() && archiveCerts.isNotEmpty() && installedCerts != archiveCerts) {
+        if (installedCerts.isEmpty() || archiveCerts.isEmpty() || installedCerts != archiveCerts) {
             return R.string.update_err_signature
         }
         return null
@@ -516,7 +536,7 @@ object AppUpdater {
     private fun certDigests(info: PackageInfo): Set<String> {
         val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signing = info.signingInfo ?: return emptySet()
-            if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+            signing.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
             info.signatures
@@ -558,13 +578,16 @@ object AppUpdater {
         }
     }
 
-    /** Follows up to [MAX_REDIRECTS] HTTPS-only redirects without allowing downgrade to HTTP. */
-    private fun openSafeConnection(startUrl: String, accept: String): HttpURLConnection {
+    /** Follows up to [MAX_REDIRECTS] HTTPS-only redirects without allowing downgrade to HTTP or untrusted APK hosts. */
+    private fun openSafeConnection(startUrl: String, accept: String, enforceApkHost: Boolean = false): HttpURLConnection {
         var current = startUrl
         repeat(MAX_REDIRECTS + 1) {
             val parsed = URL(current)
             if (!parsed.protocol.equals("https", ignoreCase = true)) {
                 throw SecurityException("Non-HTTPS redirect blocked")
+            }
+            if (enforceApkHost && parsed.host.lowercase(Locale.ROOT) !in ALLOWED_APK_HOSTS) {
+                throw SecurityException("Untrusted APK redirect host blocked")
             }
             val conn = (parsed.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false

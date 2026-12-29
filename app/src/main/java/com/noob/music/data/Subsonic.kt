@@ -32,11 +32,12 @@ object Subsonic {
 
     fun isServerSong(videoId: String?): Boolean = videoId?.startsWith(ID_PREFIX) == true
 
-    /** "music.example.com:4533/" -> "https://music.example.com:4533". Existing http(s):// is kept as typed. */
+    /** "music.example.com:4533/" -> "https://music.example.com:4533". Plain http:// is rejected. */
     fun baseUrl(raw: String): String {
         val t = raw.trim().trimEnd('/')
         if (t.isEmpty()) return ""
-        return if (t.startsWith("http://", true) || t.startsWith("https://", true)) t else "https://$t"
+        if (t.startsWith("http://", true)) return ""
+        return if (t.startsWith("https://", true)) t else "https://$t"
     }
 
     fun md5(text: String): String =

@@ -168,7 +168,11 @@ private fun GlassDialogCard(
                     DialogPillButton(
                         text = confirmLabel,
                         fill = if (destructive) colors.error else colors.accent,
-                        textColor = if (destructive) Color.White else colors.onAccent,
+                        textColor = if (destructive) {
+                            if (colors.isDark) Color(0xFF170C05) else Color.White
+                        } else {
+                            colors.onAccent
+                        },
                         enabled = confirmEnabled,
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
