@@ -22,8 +22,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -45,7 +58,11 @@ class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
     private var scrobbler: Scrobbler? = null
     private var songFade: SongFade? = null
+    private var streamCache: SimpleCache? = null
     private lateinit var store: PlaybackStore
+    private lateinit var onlineRepo: OnlineRepository
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefetchJob: Job? = null
 
     /** Queue ids are only rebuilt when the timeline changes; saving otherwise reuses this. */
     private var cachedIds: List<Long> = emptyList()
@@ -96,6 +113,34 @@ class PlaybackService : MediaLibraryService() {
                 retryingMediaId = null
             }
             applyLoudnessForCurrent(mediaItem)
+            prefetchNextTracks()
+        }
+
+        private fun prefetchNextTracks() {
+            val player = mediaSession?.player ?: return
+            prefetchJob?.cancel()
+            val timeline = player.currentTimeline
+            val nextIdx = player.nextMediaItemIndex
+            if (nextIdx == C.INDEX_UNSET) return
+            val effectiveRepeat = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
+            val lookaheadIdx = timeline.getNextWindowIndex(nextIdx, effectiveRepeat, player.shuffleModeEnabled)
+            val targets = listOf(nextIdx, lookaheadIdx)
+                .filter { it != C.INDEX_UNSET && it != player.currentMediaItemIndex }
+                .mapNotNull { idx ->
+                    val uri = player.getMediaItemAt(idx).localConfiguration?.uri ?: return@mapNotNull null
+                    if (uri.scheme != ONLINE_SCHEME) return@mapNotNull null
+                    uri.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() && !com.noob.music.data.Subsonic.isServerSong(it) }
+                }
+                .distinct()
+            if (targets.isEmpty()) return
+            val downloads = DownloadStore.get(this@PlaybackService)
+            val quality = SettingsStore(this@PlaybackService).load().effectiveStreamQuality(this@PlaybackService)
+            prefetchJob = serviceScope.launch {
+                for (videoId in targets) {
+                    if (downloads.isDownloaded(videoId)) continue
+                    onlineRepo.prefetch(videoId, quality)
+                }
+            }
         }
 
         private fun applyLoudnessForCurrent(item: androidx.media3.common.MediaItem?) {
@@ -116,10 +161,15 @@ class PlaybackService : MediaLibraryService() {
             val videoId = uri.pathSegments.firstOrNull().orEmpty()
             if (videoId.isBlank() || com.noob.music.data.Subsonic.isServerSong(videoId)) return
             if (retriedMediaId == item.mediaId) return
-            // First failure for this online track: invalidate the cached stream URL and retry once in place.
+            // First failure for this online track: drop cached URL + cached audio bytes and retry once in place.
             retriedMediaId = item.mediaId
             retryingMediaId = item.mediaId
             OnlineRepository.invalidateCachedUrl(videoId)
+            val quality = SettingsStore(this@PlaybackService).load().effectiveStreamQuality(this@PlaybackService)
+            val cacheKey = "yt:$videoId/${quality.name}"
+            serviceScope.launch {
+                runCatching { streamCache?.removeResource(cacheKey) }
+            }
             val resumeAt = player.currentPosition.coerceAtLeast(0L)
             player.seekTo(player.currentMediaItemIndex, resumeAt)
             player.prepare()
@@ -166,32 +216,64 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         store = PlaybackStore(this)
         val online = OnlineRepository(this)
+        onlineRepo = online
+
+        // 128 MB LRU disk cache for streamed online audio (inspired by mkr-music, GPL-3.0).
+        // Replay and seek-back start immediately from disk instead of re-downloading.
+        val cacheDir = File(cacheDir, "stream_cache").apply { mkdirs() }
+        val cache = runCatching {
+            SimpleCache(
+                cacheDir,
+                LeastRecentlyUsedCacheEvictor(STREAM_CACHE_MAX_BYTES),
+                StandaloneDatabaseProvider(this),
+            )
+        }.getOrNull()
+        streamCache = cache
 
         // Online songs carry a noobmusic-yt:// marker uri. Right before any load the resolver turns it
         // into the downloaded file when one exists (offline playback), else into a live stream url
-        // (urls expire within hours, so they are never stored). The resolver wraps the whole default
-        // data source, so file:// and https:// results are then opened by the matching source.
+        // with the exact client User-Agent headers that minted it (prevents 403/throttling).
         val downloads = DownloadStore.get(this)
         val settingsStore = SettingsStore(this)
         val resolver = ResolvingDataSource.Resolver { spec ->
             if (spec.uri.scheme == ONLINE_SCHEME) {
                 val videoId = spec.uri.pathSegments.firstOrNull().orEmpty()
                 val local = downloads.fileFor(videoId)
-                val target = if (local != null) {
-                    Uri.fromFile(local)
+                if (local != null) {
+                    spec.buildUpon().setUri(Uri.fromFile(local)).build()
                 } else if (com.noob.music.data.Subsonic.isServerSong(videoId)) {
-                    // F-220: a song of the owner's Subsonic server: the stream address (with a fresh login token) is built now.
                     val account = com.noob.music.data.AccountStore(this)
-                    Uri.parse(
+                    val target = Uri.parse(
                         com.noob.music.data.Subsonic.streamUrl(
                             com.noob.music.data.SubsonicServer(account.subsonicUrl, account.subsonicUser, account.subsonicPassword),
                             videoId.removePrefix(com.noob.music.data.Subsonic.ID_PREFIX),
                         ),
                     )
+                    spec.buildUpon().setUri(target).build()
                 } else {
-                    Uri.parse(online.resolveBlocking(videoId, settingsStore.load().effectiveStreamQuality(this)))
+                    val quality = settingsStore.load().effectiveStreamQuality(this)
+                    val cacheKey = "yt:$videoId/${quality.name}"
+                    // Instant 0 ms replay: if SimpleCache already holds the entire audio, skip network resolve completely.
+                    val fullyCached = cache != null && isFullyCached(cache, cacheKey)
+                    if (fullyCached) {
+                        spec.buildUpon()
+                            .setUri(Uri.parse("https://cached.local/$videoId"))
+                            .setKey(cacheKey)
+                            .build()
+                    } else {
+                        val resolved = online.resolveWithHeadersBlocking(videoId, quality)
+                        val headers = if (resolved.requestHeaders.isNotEmpty()) {
+                            spec.httpRequestHeaders + resolved.requestHeaders
+                        } else {
+                            spec.httpRequestHeaders
+                        }
+                        spec.buildUpon()
+                            .setUri(Uri.parse(resolved.url))
+                            .setKey(cacheKey)
+                            .setHttpRequestHeaders(headers)
+                            .build()
+                    }
                 }
-                spec.buildUpon().setUri(target).build()
             } else {
                 spec
             }
@@ -201,10 +283,29 @@ class PlaybackService : MediaLibraryService() {
             .setConnectTimeoutMs(STREAM_TIMEOUT_MS)
             .setReadTimeoutMs(STREAM_TIMEOUT_MS)
             .setAllowCrossProtocolRedirects(false)
-        val dataSourceFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, http), resolver)
+        val httpOrCache: androidx.media3.datasource.DataSource.Factory = if (cache != null) {
+            CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(http)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            http
+        }
+        val dataSourceFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, httpOrCache), resolver)
+
+        // Fast-start LoadControl: start audio after 600 ms buffered instead of Media3's default 2.5 s.
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 45_000,
+                /* bufferForPlaybackMs = */ 600,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_500,
+            )
+            .build()
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -268,6 +369,9 @@ class PlaybackService : MediaLibraryService() {
     private var libraryTree: LibraryTree? = null
 
     override fun onDestroy() {
+        prefetchJob?.cancel()
+        prefetchJob = null
+        serviceScope.cancel()
         (getSystemService(AUDIO_SERVICE) as? AudioManager)?.unregisterAudioDeviceCallback(deviceCallback)
         scrobbler?.stop()
         songFade?.stop()
@@ -286,6 +390,8 @@ class PlaybackService : MediaLibraryService() {
             release()
         }
         mediaSession = null
+        runCatching { streamCache?.release() }
+        streamCache = null
         super.onDestroy()
     }
 
@@ -301,6 +407,11 @@ class PlaybackService : MediaLibraryService() {
             playing = player.isPlaying,
         )
     }
+
+    private fun isFullyCached(cache: SimpleCache, key: String): Boolean = runCatching {
+        val len = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        len > 0L && cache.getCachedBytes(key, 0L, len) >= len
+    }.getOrDefault(false)
 
     private fun idsOf(player: Player): List<Long> =
         (0 until player.mediaItemCount).mapNotNull { index ->
@@ -351,7 +462,8 @@ class PlaybackService : MediaLibraryService() {
         @Volatile
         internal var retryingMediaId: String? = null
 
-        private const val STREAM_TIMEOUT_MS = 15_000
+        private const val STREAM_TIMEOUT_MS = 10_000
+        private const val STREAM_CACHE_MAX_BYTES = 128L * 1024L * 1024L
         private const val KILL_DELAY_MS = 400L
         private const val RESUME_WINDOW_MS = 10 * 60 * 1000L
         private val RESUME_DEVICE_TYPES = setOf(

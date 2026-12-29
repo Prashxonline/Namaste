@@ -5,11 +5,17 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Lightweight multi-client InnerTube fallback resolver (inspired by vivizzz007/vivi-music, GPL-3.0).
- * Only used when NewPipeExtractor fails (403, throttling, bot-check, or missing audio stream).
- * Tries ANDROID_VR and IOS clients in order because they commonly return direct, cipher-free URLs.
+ * Fast direct InnerTube audio resolver (inspired by vivizzz007/vivi-music & mkr-music, GPL-3.0).
+ * Sends a single lightweight `/youtubei/v1/player` JSON POST per client (ANDROID_VR, IOS) to
+ * obtain cipher-free direct HTTPS audio URLs in ~300–600 ms without downloading the YouTube
+ * watch page or JS player script. Returns the matching [userAgent] so ExoPlayer never triggers
+ * a User-Agent mismatch 403 or throttle.
+ *
+ * Includes a short per-client cooldown after HTTP/bot errors so a flagged client doesn't stall
+ * every subsequent song tap.
  */
 internal object InnerTubeFallback {
 
@@ -19,6 +25,8 @@ internal object InnerTubeFallback {
         val kbps: Int,
         val contentLength: Long,
         val loudnessDb: Float?,
+        val userAgent: String,
+        val expiresInSeconds: Int,
     )
 
     private data class ClientProfile(
@@ -31,7 +39,12 @@ internal object InnerTubeFallback {
     )
 
     private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
-    private const val TIMEOUT_MS = 10_000
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 6_000
+    private const val CLIENT_COOLDOWN_MS = 2L * 60L * 1000L // skip a failing client for 2 min
+    private const val DEFAULT_TTL_SECONDS = 45 * 60
+    private const val MIN_TTL_SECONDS = 5 * 60
+    private const val MAX_TTL_SECONDS = 3 * 60 * 60
 
     private val CLIENTS = listOf(
         ClientProfile(
@@ -52,10 +65,24 @@ internal object InnerTubeFallback {
         ),
     )
 
+    private val clientCooldownUntil = ConcurrentHashMap<String, Long>()
+
     fun resolveAudio(videoId: String, quality: AudioQuality, preferM4a: Boolean): FallbackStream? {
-        for (client in CLIENTS) {
-            val stream = runCatching { queryClient(videoId, client, quality, preferM4a) }.getOrNull()
-            if (stream != null) return stream
+        val now = System.currentTimeMillis()
+        // Order healthy clients first, but still try cooled-down clients as last resort.
+        val healthy = CLIENTS.filter { (clientCooldownUntil[it.clientName] ?: 0L) <= now }
+        val cooled = CLIENTS.filter { (clientCooldownUntil[it.clientName] ?: 0L) > now }
+        for (client in healthy + cooled) {
+            val stream = try {
+                queryClient(videoId, client, quality, preferM4a)
+            } catch (_: Exception) {
+                clientCooldownUntil[client.clientName] = System.currentTimeMillis() + CLIENT_COOLDOWN_MS
+                null
+            }
+            if (stream != null) {
+                clientCooldownUntil.remove(client.clientName)
+                return stream
+            }
         }
         return null
     }
@@ -87,11 +114,11 @@ internal object InnerTubeFallback {
             )
         }.toString()
 
-        val conn = (URL(PLAYER_URL).openConnection() as HttpURLConnection)
+        val conn = URL(PLAYER_URL).openConnection() as HttpURLConnection
         val body = try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = TIMEOUT_MS
-            conn.readTimeout = TIMEOUT_MS
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("User-Agent", client.userAgent)
@@ -104,8 +131,15 @@ internal object InnerTubeFallback {
         }
 
         val root = JSONObject(body)
-        val status = root.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
-        if (status != "OK") return null
+        val playability = root.optJSONObject("playabilityStatus")
+        val status = playability?.optString("status").orEmpty()
+        if (status != "OK") {
+            val reason = playability?.optString("reason").orEmpty().lowercase()
+            if (reason.contains("bot") || reason.contains("sign in")) {
+                clientCooldownUntil[client.clientName] = System.currentTimeMillis() + CLIENT_COOLDOWN_MS
+            }
+            return null
+        }
 
         val loudnessDb = root.optJSONObject("playerConfig")
             ?.optJSONObject("audioConfig")
@@ -114,7 +148,13 @@ internal object InnerTubeFallback {
             ?.takeIf { it.isFinite() }
             ?.toFloat()
 
-        val adaptive = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return null
+        val streamingData = root.optJSONObject("streamingData") ?: return null
+        val expiresIn = streamingData.optString("expiresInSeconds").toIntOrNull()
+            ?.minus(60)
+            ?.coerceIn(MIN_TTL_SECONDS, MAX_TTL_SECONDS)
+            ?: DEFAULT_TTL_SECONDS
+
+        val adaptive = streamingData.optJSONArray("adaptiveFormats") ?: return null
         val candidates = parseAudioCandidates(adaptive)
         if (candidates.isEmpty()) return null
 
@@ -141,6 +181,8 @@ internal object InnerTubeFallback {
             kbps = chosen.kbps,
             contentLength = chosen.contentLength,
             loudnessDb = loudnessDb,
+            userAgent = client.userAgent,
+            expiresInSeconds = expiresIn,
         )
     }
 

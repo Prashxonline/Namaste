@@ -3,6 +3,7 @@ package com.noob.music.data
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
@@ -514,63 +516,110 @@ class OnlineRepository(context: Context) {
 
     // ---- Resolve ----
 
-    /** Best audio-only stream url for a video id; called fresh whenever the player opens the item. */
+    /** Best audio-only stream url for a video id; tries fast direct InnerTube first, then NewPipe. */
     suspend fun resolve(
         videoId: String,
         quality: AudioQuality = AudioQuality.High,
         forceRefresh: Boolean = false,
-    ): String =
-        withContext(Dispatchers.IO) {
-            val key = "$videoId/${quality.name}"
-            if (!forceRefresh) {
-                urlCache[key]?.let { return@withContext it.url }
+    ): String = resolveWithHeaders(videoId, quality, forceRefresh).url
+
+    /**
+     * Resolves a stream URL together with the matching request headers (User-Agent) so ExoPlayer
+     * avoids 403/throttling mismatches. Uses singleflight deduplication so concurrent prefetch +
+     * play taps share one network request.
+     */
+    internal suspend fun resolveWithHeaders(
+        videoId: String,
+        quality: AudioQuality = AudioQuality.High,
+        forceRefresh: Boolean = false,
+    ): CachedStreamUrl = withContext(Dispatchers.IO) {
+        val key = "$videoId/${quality.name}"
+        if (!forceRefresh) {
+            urlCache[key]?.let { return@withContext it }
+        } else {
+            urlCache.invalidate(key)
+        }
+
+        // Singleflight: if another coroutine is already resolving this exact key, await it.
+        var isOwner = false
+        val deferred = if (!forceRefresh) {
+            val existing = inFlightResolves[key]
+            if (existing != null) {
+                existing
             } else {
-                urlCache.invalidate(key)
+                val created = CompletableDeferred<CachedStreamUrl>()
+                val raced = inFlightResolves.putIfAbsent(key, created)
+                if (raced != null) raced else { isOwner = true; created }
             }
-            val expectedGeneration = urlCache.generation(key)
-            val url = try {
+        } else {
+            val created = CompletableDeferred<CachedStreamUrl>()
+            inFlightResolves[key] = created
+            isOwner = true
+            created
+        }
+
+        if (!isOwner) {
+            return@withContext deferred.await()
+        }
+
+        val expectedGeneration = urlCache.generation(key)
+        try {
+            // Fast path: single InnerTube JSON POST (~300–600 ms, cipher-free direct HTTPS URL).
+            val fast = InnerTubeFallback.resolveAudio(videoId, quality, preferM4a = false)
+            val resolved: CachedStreamUrl
+            val ttlSeconds: Int
+            if (fast != null) {
+                fast.loudnessDb?.let { db -> synchronized(loudnessCache) { loudnessCache[videoId] = db } }
+                resolved = CachedStreamUrl(
+                    url = fast.url,
+                    requestHeaders = mapOf("User-Agent" to fast.userAgent),
+                )
+                ttlSeconds = fast.expiresInSeconds
+            } else {
+                // Fallback: full NewPipeExtractor resolution when direct clients fail or return non-OK.
                 init()
                 val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-                // Prefer progressive audio when available for broad Android decoder compatibility,
-                // falling back to any valid audio stream when none exists.
                 val best = pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = true)
                     ?: pickStream(info.audioStreams, quality, preferM4a = false, progressiveOnly = false)
-                best?.content?.takeIf { it.isNotBlank() }
-                    ?: InnerTubeFallback.resolveAudio(videoId, quality, preferM4a = false)?.also { fb ->
-                        fb.loudnessDb?.let { db -> synchronized(loudnessCache) { loudnessCache[videoId] = db } }
-                    }?.url
+                val url = best?.content?.takeIf { it.isNotBlank() }
                     ?: throw IOException("No audio stream for $videoId")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Multi-client fallback (ANDROID_VR / IOS) when NewPipeExtractor hits 403 or bot-check.
-                val fb = InnerTubeFallback.resolveAudio(videoId, quality, preferM4a = false)
-                if (fb != null) {
-                    fb.loudnessDb?.let { db -> synchronized(loudnessCache) { loudnessCache[videoId] = db } }
-                    fb.url
-                } else {
-                    throw e
-                }
+                resolved = CachedStreamUrl(
+                    url = url,
+                    requestHeaders = mapOf("User-Agent" to USER_AGENT),
+                )
+                ttlSeconds = URL_TTL_SECONDS
             }
+
             urlCache.put(
                 key = key,
-                url = url,
-                expiresInSeconds = URL_TTL_SECONDS,
+                url = resolved.url,
+                expiresInSeconds = ttlSeconds,
+                requestHeaders = resolved.requestHeaders,
                 expectedGeneration = expectedGeneration,
             )
-            url
+            deferred.complete(resolved)
+            resolved
+        } catch (e: CancellationException) {
+            deferred.cancel(e)
+            throw e
+        } catch (e: Throwable) {
+            deferred.completeExceptionally(e)
+            throw e
+        } finally {
+            inFlightResolves.remove(key, deferred)
         }
+    }
 
     /**
      * Resolves a stream url ahead of the tap so the first play starts without the extraction wait
-     * (cached for [URL_TTL_MS]). Best effort: any failure is ignored, the real play resolves again.
+     * (cached in [urlCache]). Best effort: any failure is ignored, the real play resolves again.
      */
     suspend fun prefetch(videoId: String, quality: AudioQuality = AudioQuality.High) {
         try {
-            resolve(videoId, quality)
+            resolveWithHeaders(videoId, quality)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // ignored on purpose
         }
     }
@@ -582,6 +631,14 @@ class OnlineRepository(context: Context) {
         forceRefresh: Boolean = false,
     ): String =
         runBlocking { resolve(videoId, quality, forceRefresh) }
+
+    /** Blocking bridge returning both the resolved URL and its matching client headers. */
+    internal fun resolveWithHeadersBlocking(
+        videoId: String,
+        quality: AudioQuality = AudioQuality.High,
+        forceRefresh: Boolean = false,
+    ): CachedStreamUrl =
+        runBlocking { resolveWithHeaders(videoId, quality, forceRefresh) }
 
     /** A stream chosen for saving to disk: plain progressive http, AAC (m4a) preferred because it
      * plays and exports everywhere; falls back to any valid audio URL stream if no progressive
@@ -825,6 +882,7 @@ class OnlineRepository(context: Context) {
 
         /** Race-free bounded LRU cache with generation counter (ported from vivi-music, GPL-3.0). */
         private val urlCache = StreamUrlCache(maxEntries = 500)
+        private val inFlightResolves = ConcurrentHashMap<String, CompletableDeferred<CachedStreamUrl>>()
 
         /** Per-video loudnessDb values opportunistically read from YouTube player JSON responses. */
         private val loudnessCache = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
@@ -849,7 +907,7 @@ class OnlineRepository(context: Context) {
             urlCache.invalidatePrefix("$videoId/")
         }
 
-        private const val URL_TTL_SECONDS = 15 * 60
+        private const val URL_TTL_SECONDS = 45 * 60
         private const val KEY_METADATA = "songs"
         private const val K_ID = "id"
         private const val K_TITLE = "title"
@@ -862,7 +920,7 @@ class OnlineRepository(context: Context) {
         private const val VIDEO_ID_PARAM = "v"
         private const val MIN_SECONDS = 60
         private const val METADATA_LIMIT = 300
-        private const val TIMEOUT_MS = 12_000
+        private const val TIMEOUT_MS = 8_000
         private const val STANDARD_CAP_KBPS = 128
         private const val SAVER_CAP_KBPS = 64
     }

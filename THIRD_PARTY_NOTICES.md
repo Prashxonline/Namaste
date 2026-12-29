@@ -34,6 +34,7 @@ These components are compiled from source in this repository rather than consume
 | Android Liquid Glass (kmp branch) | <https://github.com/Kyant0/AndroidLiquidGlass> | Apache-2.0 | `app/src/main/java/com/noobmusic/ui/glass/interaction` | `DampedDragAnimation`, `DragGestureInspector` and `InteractiveHighlight` ported from the catalog app and renamed |
 | FloatingTabBar 1.0.1 | <https://github.com/elyesmansour/compose-floating-tab-bar> | Apache-2.0 | `app/src/main/java/com/noobmusic/ui/glass/floatingtabbar` | Adapted for Noob Music navigation and its pinned Compose version; the bar wrapper and glass effect are Noob Music's own code |
 | vivi-music (patterns adapted) | <https://github.com/vivizzz007/vivi-music> | **GPL-3.0** | `StreamUrlCache.kt`, `AudioNormalizationMath.kt` | Adapted bounded LRU stream URL cache and Android loudness normalization math |
+| mkr-music (patterns adapted) | MKR Music 2.0.0 | **GPL-3.0** | `PlaybackService.kt`, `InnerTubeFallback.kt`, `OnlineRepository.kt` | Adapted look-ahead queue prefetch, client cooldown, stream-cache lookup, and matching request-header forwarding (no Musixmatch code used) |
 
 Copyright 2025 Kyant0 for Backdrop, Capsule and Android Liquid Glass. Copyright 2025 Elyes Mansour for FloatingTabBar. All four are licensed under the Apache License, Version 2.0.
 
