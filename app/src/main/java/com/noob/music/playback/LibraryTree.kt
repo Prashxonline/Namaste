@@ -139,15 +139,23 @@ class LibraryTree(
         return future
     }
 
-    /** A browser sends only ids; this fills in the playable address and metadata of songs we listed. */
+    /**
+     * External media browsers (e.g. Android Auto) only send ids, so we resolve strictly against
+     * items we listed in [catalog]. Our own app's MediaController already sends real playable items.
+     */
     override fun onAddMediaItems(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
         mediaItems: MutableList<MediaItem>,
-    ): ListenableFuture<MutableList<MediaItem>> =
-        Futures.immediateFuture(
-            mediaItems.mapNotNull { item -> catalog[item.mediaId]?.toMediaItem() }.toMutableList(),
-        )
+    ): ListenableFuture<MutableList<MediaItem>> {
+        val isOwnApp = controller.packageName == app.packageName
+        val resolved = if (isOwnApp) {
+            mediaItems.map { item -> catalog[item.mediaId]?.toMediaItem() ?: item }
+        } else {
+            mediaItems.mapNotNull { item -> catalog[item.mediaId]?.toMediaItem() }
+        }
+        return Futures.immediateFuture(resolved.toMutableList())
+    }
 
     private fun children(parentId: String): List<MediaItem> = when {
         parentId == ROOT -> listOf(

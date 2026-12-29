@@ -46,6 +46,7 @@ internal object InnerTubeFallback {
     private const val MIN_TTL_SECONDS = 5 * 60
     private const val MAX_TTL_SECONDS = 3 * 60 * 60
 
+    // Keep only verified working clients; IOS 19.45.4 currently returns HTTP 400 and stalls fallback to NewPipe.
     private val CLIENTS = listOf(
         ClientProfile(
             clientName = "ANDROID_VR",
@@ -54,14 +55,6 @@ internal object InnerTubeFallback {
             osName = "Android",
             osVersion = "12L",
             deviceModel = "Quest 3",
-        ),
-        ClientProfile(
-            clientName = "IOS",
-            clientVersion = "19.45.4",
-            userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)",
-            osName = "iOS",
-            osVersion = "18.1.0.22B83",
-            deviceModel = "iPhone16,2",
         ),
     )
 

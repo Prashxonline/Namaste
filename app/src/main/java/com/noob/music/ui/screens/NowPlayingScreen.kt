@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.launch
@@ -50,8 +52,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -138,17 +138,15 @@ fun NowPlayingScreen(
     val motion = AppTheme.motion
 
     val tint = rememberArtworkTint(song?.artworkUri)
-    val baseAccent = tint ?: colors.accent
-    // Soft luminous pastel accent inspired by mkr-music's immersive_player.jpg.
-    val immersiveAccent by animateColorAsState(
-        targetValue = lerp(Color(0xFFF4EFEA), baseAccent, 0.42f),
-        animationSpec = tween(motion.ambient, easing = motion.easing),
-        label = "immersiveAccent",
+    val playerAccent by animateColorAsState(
+        targetValue = colors.accent,
+        animationSpec = tween(motion.short, easing = motion.easing),
+        label = "playerAccent",
     )
-    val backdropTop by animateColorAsState(
-        targetValue = tint?.let { lerp(Color(0xFF0A0B0D), it, 0.40f) } ?: Color(0xFF14181D),
+    val washColor by animateColorAsState(
+        targetValue = (tint ?: colors.accent).copy(alpha = if (colors.isDark) 0.24f else 0.11f),
         animationSpec = tween(motion.ambient, easing = motion.easing),
-        label = "playerTint",
+        label = "playerWash",
     )
 
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
@@ -165,11 +163,23 @@ fun NowPlayingScreen(
         val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         am?.isLowRamDevice == true
     }
-    val bgArtSize = if (lowRam) ArtworkSize.Large else ArtworkSize.Player
+    val artSize = if (lowRam) ArtworkSize.Large else ArtworkSize.Player
+    val artShape = RoundedCornerShape(AppTheme.corners.large)
 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .background(colors.canvas)
+            .drawBehind {
+                if (ambience) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.00f to washColor,
+                            0.48f to Color.Transparent,
+                        ),
+                    )
+                }
+            }
             .pointerInput(sheet == null && stage == PlayerStage.Artwork) {
                 if (sheet != null || stage != PlayerStage.Artwork) return@pointerInput
                 detectVerticalDragGestures(
@@ -182,55 +192,6 @@ fun NowPlayingScreen(
                 )
             },
     ) {
-        // Full-bleed edge-to-edge artwork backdrop (immersive_player.jpg)
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Color(0xFF08090B)),
-        ) {
-            if (song != null) {
-                ArtworkImage(
-                    uri = song.artworkUri,
-                    sizePx = bgArtSize,
-                    shape = RectangleShape,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .flightPlayer(coverFlight),
-                    seed = song.album,
-                )
-            } else if (ambience) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(
-                                Brush.verticalGradient(
-                                    colors = listOf(backdropTop, Color(0xFF08090B)),
-                                ),
-                            )
-                        },
-                )
-            }
-            // Layered dark scrim ensures crisp white text contrast on any artwork.
-            val scrimMid = if (stage == PlayerStage.Artwork) 0.16f else 0.78f
-            val scrimTop = if (stage == PlayerStage.Artwork) 0.56f else 0.84f
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(
-                            Brush.verticalGradient(
-                                0.00f to Color(0xFF06080A).copy(alpha = scrimTop),
-                                0.24f to Color(0xFF06080A).copy(alpha = scrimMid),
-                                0.48f to Color(0xFF06080A).copy(alpha = if (stage == PlayerStage.Artwork) 0.26f else 0.80f),
-                                0.70f to Color(0xFF06080A).copy(alpha = 0.82f),
-                                1.00f to Color(0xFF050608).copy(alpha = 0.96f),
-                            ),
-                        )
-                    },
-            )
-        }
-
         val boxWidth = maxWidth
         val boxHeight = maxHeight
         val wide = boxWidth > boxHeight
@@ -264,12 +225,42 @@ fun NowPlayingScreen(
             Modifier
         }
 
-        val controls: @Composable () -> Unit = {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FormatBadgePill(song = song)
+        val stageContent: @Composable (Modifier) -> Unit = { stageMod ->
+            Box(stageMod.then(artSwipeModifier), contentAlignment = Alignment.Center) {
+                when {
+                    stage == PlayerStage.Lyrics && song != null ->
+                        LyricsPanel(song, playback, lyrics, lyricsOnline, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
+                    stage == PlayerStage.Queue ->
+                        QueuePanel(playback, songsById, likedIds, queueOrigins, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
+                    else -> {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (wide) 0.dp else 4.dp, vertical = Dimens.sm)
+                                .aspectRatio(1f)
+                                .clip(artShape)
+                                .background(colors.surfaceRaised)
+                                .border(Dimens.hairline, colors.divider, artShape),
+                        ) {
+                            if (song != null) {
+                                ArtworkImage(
+                                    uri = song.artworkUri,
+                                    sizePx = artSize,
+                                    shape = RectangleShape,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .flightPlayer(coverFlight),
+                                    seed = song.album,
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            ImmersiveTrackInfo(playback, song, liked, immersiveAccent, actions)
+        }
+
+        val controls: @Composable () -> Unit = {
+            PlayerTrackInfo(playback, song, liked, playerAccent, actions)
             com.noob.music.ui.components.LyricStrip(
                 song,
                 playback,
@@ -279,15 +270,15 @@ fun NowPlayingScreen(
                 actions,
                 onClick = { stage = PlayerStage.Lyrics },
             )
-            Spacer(Modifier.height(12.dp))
-            ImmersiveSeekSection(playback, song, immersiveAccent, actions)
-            Spacer(Modifier.height(8.dp))
-            ImmersiveTransportRow(playback, immersiveAccent, actions)
-            Spacer(Modifier.height(14.dp))
-            ImmersiveBottomDock(
+            Spacer(Modifier.height(10.dp))
+            PlayerSeekSection(playback, song, playerAccent, actions)
+            Spacer(Modifier.height(10.dp))
+            PlayerTransportRow(playback, playerAccent, actions)
+            Spacer(Modifier.height(16.dp))
+            PlayerBottomDock(
                 sleep = sleep,
                 stage = stage,
-                accent = immersiveAccent,
+                accent = playerAccent,
                 onQueue = { stage = if (stage == PlayerStage.Queue) PlayerStage.Artwork else PlayerStage.Queue },
                 onOutput = { openOutputPicker(context) },
                 onSleep = onOpenSleep,
@@ -306,15 +297,7 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.xl),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).fillMaxSize().then(artSwipeModifier), contentAlignment = Alignment.Center) {
-                    when {
-                        stage == PlayerStage.Lyrics && song != null ->
-                            LyricsPanel(song, playback, lyrics, lyricsOnline, actions, Modifier.fillMaxSize())
-                        stage == PlayerStage.Queue ->
-                            QueuePanel(playback, songsById, likedIds, queueOrigins, actions, Modifier.fillMaxSize())
-                        else -> Unit
-                    }
-                }
+                stageContent(Modifier.weight(1f).fillMaxSize())
                 Column(
                     Modifier
                         .weight(1f)
@@ -322,7 +305,7 @@ fun NowPlayingScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ImmersiveHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
+                    PlayerHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
                     Spacer(Modifier.height(Dimens.lg))
                     Column { controls() }
                 }
@@ -335,23 +318,14 @@ fun NowPlayingScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = Dimens.screenEdge),
             ) {
-                ImmersiveHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
-                Box(
+                PlayerHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
+                stageContent(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (compact) Modifier.height(140.dp) else Modifier.weight(1f))
-                        .then(artSwipeModifier),
-                ) {
-                    when {
-                        stage == PlayerStage.Lyrics && song != null ->
-                            LyricsPanel(song, playback, lyrics, lyricsOnline, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
-                        stage == PlayerStage.Queue ->
-                            QueuePanel(playback, songsById, likedIds, queueOrigins, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
-                        else -> Unit
-                    }
-                }
+                        .then(if (compact) Modifier.padding(vertical = Dimens.sm) else Modifier.weight(1f)),
+                )
                 controls()
             }
         }
@@ -367,18 +341,13 @@ private enum class PlayerSheet { More }
 
 private enum class PlayerStage { Artwork, Lyrics, Queue }
 
-private val GlassCircleBg = Color.White.copy(alpha = 0.14f)
-private val GlassCircleBorder = Color.White.copy(alpha = 0.14f)
-private val ImmersiveInk = Color(0xFFF4F1EC)
-private val ImmersiveMuted = Color(0xFFF4F1EC).copy(alpha = 0.72f)
-
 @Composable
-private fun ImmersiveHeader(song: Song?, actions: MusicActions, onMore: () -> Unit) {
+private fun PlayerHeader(song: Song?, actions: MusicActions, onMore: () -> Unit) {
+    val colors = AppTheme.colors
     val label = song?.album?.takeIf { it.isNotBlank() }
-        ?: song?.title?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.now_playing_title)
     Row(
-        Modifier.fillMaxWidth().padding(top = Dimens.xs),
+        Modifier.fillMaxWidth().padding(top = Dimens.xs, bottom = Dimens.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -388,74 +357,30 @@ private fun ImmersiveHeader(song: Song?, actions: MusicActions, onMore: () -> Un
             onClick = actions::back,
             size = Dimens.touchTarget,
             iconSize = Dimens.iconControl,
-            tint = ImmersiveInk,
-            container = GlassCircleBg,
-            modifier = Modifier.border(Dimens.hairline, GlassCircleBorder, CircleShape),
+            tint = colors.textPrimary,
+            container = colors.surface,
+            modifier = Modifier.border(Dimens.hairline, colors.divider, CircleShape),
         )
-        Column(
-            Modifier
+        AppText(
+            text = label,
+            style = AppTheme.type.bodyStrong,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AppText(
-                text = "Playing from",
-                style = AppTheme.type.caption,
-                color = ImmersiveMuted,
-                maxLines = 1,
-            )
-            AppText(
-                text = label,
-                style = AppTheme.type.bodyStrong,
-                color = ImmersiveInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         IconAction(
             icon = R.drawable.ic_more,
             description = stringResource(R.string.more_title),
             onClick = onMore,
             size = Dimens.touchTarget,
             iconSize = Dimens.iconControl,
-            tint = ImmersiveInk,
-            container = GlassCircleBg,
-            modifier = Modifier.border(Dimens.hairline, GlassCircleBorder, CircleShape),
-        )
-    }
-}
-
-/** Centered translucent format pill matching immersive_player.jpg (e.g., waveform + Offline · M4A). */
-@Composable
-private fun FormatBadgePill(song: Song?) {
-    val downloads = LocalDownloads.current
-    val saved = song?.videoId?.let { downloads.isSaved(it) } == true || song?.isDownloaded == true
-    val badgeText = when {
-        saved && !song?.format.isNullOrBlank() -> "Offline · ${song?.format.orEmpty().trim()}"
-        saved -> "Offline"
-        song?.isOnline == true -> "Streaming"
-        else -> stringResource(R.string.now_playing_title)
-    }
-    Row(
-        Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.13f))
-            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
-            .padding(horizontal = 13.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_audio_lines),
-            contentDescription = null,
-            tint = ImmersiveInk.copy(alpha = 0.88f),
-            modifier = Modifier.size(14.dp),
-        )
-        AppText(
-            text = badgeText,
-            style = AppTheme.type.caption,
-            color = ImmersiveInk.copy(alpha = 0.92f),
-            maxLines = 1,
+            tint = colors.textPrimary,
+            container = colors.surface,
+            modifier = Modifier.border(Dimens.hairline, colors.divider, CircleShape),
         )
     }
 }
@@ -688,30 +613,30 @@ private fun outputDeviceLabel(context: android.content.Context): String {
 
 
 @Composable
-private fun ImmersiveTrackInfo(
+private fun PlayerTrackInfo(
     playback: PlaybackUi,
     song: Song?,
     liked: Boolean,
     accent: Color,
     actions: MusicActions,
 ) {
+    val colors = AppTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             com.noob.music.ui.components.MarqueeText(
                 text = playback.title,
                 style = AppTheme.type.headline,
-                color = ImmersiveInk,
+                color = colors.textPrimary,
             )
-            Spacer(Modifier.height(2.dp))
             AppText(
                 text = playback.artist,
                 style = AppTheme.type.body,
-                color = ImmersiveMuted,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = if (song != null && playback.artist.isNotBlank()) {
                     Modifier
-                        .heightIn(min = 34.dp)
+                        .heightIn(min = Dimens.touchTarget)
                         .clickableScale(pressedScale = 0.97f) { actions.openArtistOf(song) }
                         .wrapContentHeight(Alignment.CenterVertically)
                 } else {
@@ -726,7 +651,7 @@ private fun ImmersiveTrackInfo(
                 description = stringResource(if (liked) R.string.cd_unlike else R.string.cd_like),
                 active = liked,
                 onClick = { actions.toggleLike(song.id) },
-                inactiveTint = ImmersiveInk,
+                inactiveTint = colors.textSecondary,
             )
         }
     }
@@ -735,6 +660,7 @@ private fun ImmersiveTrackInfo(
 /** The quick download control next to the heart: download, progress (tap cancels) or saved. */
 @Composable
 private fun DownloadButton(song: Song, accent: Color, actions: MusicActions) {
+    val colors = AppTheme.colors
     val videoId = song.videoId ?: return
     val downloads = LocalDownloads.current
     val item = downloads.item(videoId)
@@ -760,14 +686,14 @@ private fun DownloadButton(song: Song, accent: Color, actions: MusicActions) {
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.5.dp,
                     color = accent,
-                    trackColor = Color.White.copy(alpha = 0.22f),
+                    trackColor = colors.divider,
                 )
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.5.dp,
                     color = accent,
-                    trackColor = Color.White.copy(alpha = 0.22f),
+                    trackColor = colors.divider,
                 )
             }
         }
@@ -775,22 +701,23 @@ private fun DownloadButton(song: Song, accent: Color, actions: MusicActions) {
             icon = R.drawable.ic_download,
             description = stringResource(R.string.cd_download, song.title),
             onClick = { actions.downloadSong(song) },
-            tint = ImmersiveInk,
+            tint = colors.textPrimary,
         )
     }
 }
 
 /**
- * Animated wavy seek bar matching mkr-music's immersive_player.jpg.
+ * Animated wavy seek bar styled in Namaste's theme colors.
  * Smoothly oscillates while playing; flattens to a straight line when paused or dragged.
  */
 @Composable
-private fun ImmersiveSeekSection(
+private fun PlayerSeekSection(
     playback: PlaybackUi,
     song: Song?,
     accent: Color,
     actions: MusicActions,
 ) {
+    val colors = AppTheme.colors
     val motion = AppTheme.motion
     val haptics = LocalAppHaptics.current
     val position = rememberPlaybackPosition(playback.mediaId, playback.isPlaying, actions::position)
@@ -907,7 +834,7 @@ private fun ImmersiveSeekSection(
 
                 // Straight inactive track
                 drawLine(
-                    color = Color.White.copy(alpha = 0.22f),
+                    color = colors.controlOutline.copy(alpha = 0.35f),
                     start = Offset(activeX, cy),
                     end = Offset(size.width, cy),
                     strokeWidth = strokePx,
@@ -944,15 +871,16 @@ private fun ImmersiveSeekSection(
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText(formatTime(displayPosMs), AppTheme.type.caption, color = ImmersiveMuted)
+            AppText(formatTime(displayPosMs), AppTheme.type.caption, color = colors.textSecondary)
             val remaining = (duration - displayPosMs).coerceAtLeast(0L)
-            AppText(if (duration > 0L) "-${formatTime(remaining)}" else "0:00", AppTheme.type.caption, color = ImmersiveMuted)
+            AppText(if (duration > 0L) "-${formatTime(remaining)}" else "0:00", AppTheme.type.caption, color = colors.textSecondary)
         }
     }
 }
 
 @Composable
-private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: MusicActions) {
+private fun PlayerTransportRow(playback: PlaybackUi, accent: Color, actions: MusicActions) {
+    val colors = AppTheme.colors
     val repeatIcon = if (playback.repeatMode == Player.REPEAT_MODE_ONE) {
         R.drawable.ic_repeat_one
     } else {
@@ -966,7 +894,6 @@ private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: 
         },
     )
     val playPauseLabel = stringResource(if (playback.isPlaying) R.string.cd_pause else R.string.cd_play)
-    val iconOnAccent = if (accent.luminance() > 0.45f) Color(0xFF1A1415) else Color.White
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -977,30 +904,29 @@ private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: 
             description = stringResource(if (playback.shuffle) R.string.cd_shuffle_on else R.string.cd_shuffle_off),
             active = playback.shuffle,
             onClick = actions::toggleShuffle,
-            inactiveTint = ImmersiveMuted,
+            inactiveTint = colors.textSecondary,
         )
         IconAction(
             icon = R.drawable.ic_skip_previous,
             description = stringResource(R.string.cd_previous),
             onClick = actions::previous,
-            size = 48.dp,
+            size = Dimens.touchTarget,
             iconSize = Dimens.iconTransport,
-            tint = ImmersiveInk,
+            tint = colors.textPrimary,
         )
-        // Signature circular soft-accent Play/Pause button matching immersive_player.jpg (74dp).
         Box(
             Modifier
-                .size(74.dp)
+                .size(72.dp)
+                .focusRing(CircleShape)
                 .clickableScale(pressedScale = 0.94f, onClick = actions::togglePlayPause)
                 .clip(CircleShape)
                 .background(accent)
-                .focusRing(CircleShape)
                 .semantics { contentDescription = playPauseLabel },
             contentAlignment = Alignment.Center,
         ) {
             if (playback.isBuffering) {
                 CircularProgressIndicator(
-                    color = iconOnAccent,
+                    color = colors.onAccent,
                     trackColor = Color.Transparent,
                     strokeWidth = 2.5.dp,
                     modifier = Modifier.size(26.dp),
@@ -1009,12 +935,12 @@ private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: 
                 Crossfade(
                     targetState = playback.isPlaying,
                     animationSpec = tween(AppTheme.motion.short, easing = AppTheme.motion.easing),
-                    label = "immPlayPause",
+                    label = "playerPlayPause",
                 ) { isPlaying ->
                     Icon(
                         painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = null,
-                        tint = iconOnAccent,
+                        tint = colors.onAccent,
                         modifier = Modifier.size(30.dp),
                     )
                 }
@@ -1025,26 +951,26 @@ private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: 
             description = stringResource(R.string.cd_next),
             onClick = actions::next,
             enabled = playback.hasNext,
-            size = 48.dp,
+            size = Dimens.touchTarget,
             iconSize = Dimens.iconTransport,
-            tint = ImmersiveInk,
+            tint = colors.textPrimary,
         )
         ToggleIconAction(
             icon = repeatIcon,
             description = repeatDescription,
             active = playback.repeatMode != Player.REPEAT_MODE_OFF,
             onClick = actions::cycleRepeat,
-            inactiveTint = ImmersiveMuted,
+            inactiveTint = colors.textSecondary,
         )
     }
 }
 
 /**
- * Signature 4-pill split bottom dock matching mkr-music's immersive_player.jpg:
+ * Solid theme-matched bottom dock matching SolidBottomNav & MiniPlayer:
  * [ Queue ]  ( Output )  ( Sleep )  [ Lyrics ]
  */
 @Composable
-private fun ImmersiveBottomDock(
+private fun PlayerBottomDock(
     sleep: SleepState,
     stage: PlayerStage,
     accent: Color,
@@ -1106,15 +1032,17 @@ private fun DockWidePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (active) Color.White.copy(alpha = 0.24f) else GlassCircleBg
-    val fg = if (active) accent else ImmersiveInk
+    val colors = AppTheme.colors
+    val bg = if (active) colors.surfaceHigh else colors.surface
+    val fg = if (active) accent else colors.textPrimary
+    val border = if (active) accent.copy(alpha = 0.45f) else colors.divider
     Row(
         modifier
             .height(Dimens.touchTarget)
             .focusRing(CircleShape)
             .clip(CircleShape)
             .background(bg)
-            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
+            .border(Dimens.hairline, border, CircleShape)
             .clickableScale(pressedScale = 0.96f, onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1127,7 +1055,7 @@ private fun DockWidePill(
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(6.dp))
-        AppText(label, AppTheme.type.caption, color = ImmersiveInk, maxLines = 1)
+        AppText(label, AppTheme.type.label, color = fg, maxLines = 1)
     }
 }
 
@@ -1139,15 +1067,17 @@ private fun DockCircleButton(
     accent: Color,
     onClick: () -> Unit,
 ) {
-    val bg = if (active) Color.White.copy(alpha = 0.24f) else GlassCircleBg
-    val fg = if (active) accent else ImmersiveInk
+    val colors = AppTheme.colors
+    val bg = if (active) colors.surfaceHigh else colors.surface
+    val fg = if (active) accent else colors.textPrimary
+    val border = if (active) accent.copy(alpha = 0.45f) else colors.divider
     Box(
         Modifier
             .size(Dimens.touchTarget)
             .focusRing(CircleShape)
             .clip(CircleShape)
             .background(bg)
-            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
+            .border(Dimens.hairline, border, CircleShape)
             .clickableScale(pressedScale = 0.95f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
