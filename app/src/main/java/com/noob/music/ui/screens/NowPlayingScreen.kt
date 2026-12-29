@@ -2,14 +2,13 @@ package com.noob.music.ui.screens
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,15 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,18 +45,26 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import kotlin.math.PI
+import kotlin.math.sin
 import com.noob.music.R
 import com.noob.music.data.ArtworkSize
 import com.noob.music.data.LyricsUi
@@ -71,13 +74,13 @@ import com.noob.music.playback.SleepMode
 import com.noob.music.playback.SleepState
 import com.noob.music.ui.MusicActions
 import com.noob.music.ui.components.AppText
+import com.noob.music.ui.components.LocalAppHaptics
 import com.noob.music.ui.components.SettingsRow
 import com.noob.music.ui.components.ToggleRow
 import com.noob.music.ui.components.formatTime
 import com.noob.music.ui.components.ArtworkImage
 import com.noob.music.ui.components.flightPlayer
 import com.noob.music.ui.components.IconAction
-import com.noob.music.ui.components.SeekBar
 import com.noob.music.ui.components.ToggleIconAction
 import com.noob.music.ui.components.clickableScale
 import com.noob.music.ui.components.focusRing
@@ -122,6 +125,7 @@ fun NowPlayingScreen(
     onCancelSheet: () -> Unit,
 ) {
     val colors = AppTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     val hostView = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(keepScreenOn) {
         hostView.keepScreenOn = keepScreenOn
@@ -130,27 +134,34 @@ fun NowPlayingScreen(
     val motion = AppTheme.motion
 
     val tint = rememberArtworkTint(song?.artworkUri)
-    val top by animateColorAsState(
-        targetValue = tint?.let { lerp(colors.canvas, it, if (colors.isDark) 0.34f else 0.22f) }
-            ?: lerp(colors.canvas, colors.surfaceHigh, 0.35f),
+    val baseAccent = tint ?: colors.accent
+    // Soft luminous pastel accent inspired by mkr-music's immersive_player.jpg.
+    val immersiveAccent by animateColorAsState(
+        targetValue = lerp(Color(0xFFF4EFEA), baseAccent, 0.42f),
+        animationSpec = tween(motion.ambient, easing = motion.easing),
+        label = "immersiveAccent",
+    )
+    val backdropTop by animateColorAsState(
+        targetValue = tint?.let { lerp(Color(0xFF0A0B0D), it, 0.40f) } ?: Color(0xFF14181D),
         animationSpec = tween(motion.ambient, easing = motion.easing),
         label = "playerTint",
     )
 
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
-    // Lyrics / queue replace the artwork while active; tapping the same button again brings it back.
     var stage by remember { mutableStateOf(PlayerStage.Artwork) }
-    // Lyrics / queue are showing: the cover must not fly over them when the player is dragged or closed (F-212).
     val coverFlight = com.noob.music.ui.components.LocalArtworkFlight.current
     androidx.compose.runtime.SideEffect { coverFlight?.coverVisible = stage == PlayerStage.Artwork }
     androidx.compose.runtime.DisposableEffect(coverFlight) { onDispose { coverFlight?.coverVisible = true } }
 
-    // Swipe down to close: the finger drives the ROOT sheet (the same value Predictive Back and the cover flight
-    // use), so the screen, the flying cover and the bars all follow one progress. Latest callbacks are read
-    // through updated state because the pointer block below is keyed on the stage, not on them.
     val latestDrag by androidx.compose.runtime.rememberUpdatedState(onDragSheet)
     val latestRelease by androidx.compose.runtime.rememberUpdatedState(onReleaseSheet)
     val latestCancel by androidx.compose.runtime.rememberUpdatedState(onCancelSheet)
+
+    val lowRam = remember(context) {
+        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        am?.isLowRamDevice == true
+    }
+    val bgArtSize = if (lowRam) ArtworkSize.Large else ArtworkSize.Player
 
     BoxWithConstraints(
         Modifier
@@ -167,47 +178,120 @@ fun NowPlayingScreen(
                 )
             },
     ) {
+        // Full-bleed edge-to-edge artwork backdrop (immersive_player.jpg)
         Box(
             Modifier
                 .matchParentSize()
-                .background(colors.canvas)
-                .then(
-                if (ambience) {
-                    val strength = if (colors.isDark) 0.30f else 0.20f
-                    Modifier.drawBehind {
+                .background(Color(0xFF08090B)),
+        ) {
+            if (song != null) {
+                ArtworkImage(
+                    uri = song.artworkUri,
+                    sizePx = bgArtSize,
+                    shape = RectangleShape,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .flightPlayer(coverFlight),
+                    seed = song.album,
+                )
+            } else if (ambience) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    colors = listOf(backdropTop, Color(0xFF08090B)),
+                                ),
+                            )
+                        },
+                )
+            }
+            // Layered dark scrim ensures crisp white text contrast on any artwork.
+            val scrimMid = if (stage == PlayerStage.Artwork) 0.16f else 0.78f
+            val scrimTop = if (stage == PlayerStage.Artwork) 0.56f else 0.84f
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
                         drawRect(
                             Brush.verticalGradient(
-                                colors = listOf(top.copy(alpha = strength), Color.Transparent),
-                                startY = 0f,
-                                endY = size.height * 0.46f,
+                                0.00f to Color(0xFF06080A).copy(alpha = scrimTop),
+                                0.24f to Color(0xFF06080A).copy(alpha = scrimMid),
+                                0.48f to Color(0xFF06080A).copy(alpha = if (stage == PlayerStage.Artwork) 0.26f else 0.80f),
+                                0.70f to Color(0xFF06080A).copy(alpha = 0.82f),
+                                1.00f to Color(0xFF050608).copy(alpha = 0.96f),
                             ),
                         )
-                        drawRect(
-                            Brush.radialGradient(
-                                colors = listOf(top.copy(alpha = 0.55f * strength), Color.Transparent),
-                                center = Offset(size.width / 2f, 0f),
-                                radius = size.height * 0.72f,
-                            ),
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-                ),
-        )
+                    },
+            )
+        }
+
         val boxWidth = maxWidth
         val boxHeight = maxHeight
         val wide = boxWidth > boxHeight
-        val stageContent: @Composable (Modifier) -> Unit = { stageModifier ->
-            when {
-                stage == PlayerStage.Lyrics && song != null ->
-                    LyricsPanel(song, playback, lyrics, lyricsOnline, actions, stageModifier)
-                stage == PlayerStage.Queue ->
-                    QueuePanel(playback, songsById, likedIds, queueOrigins, actions, stageModifier)
-                else -> ArtworkStage(playback, song, previousSong, nextSong, actions, stageModifier)
+
+        // Horizontal swipe anywhere on the artwork stage skips previous / next track.
+        val swipeScope = rememberCoroutineScope()
+        val dragAccum = remember { floatArrayOf(0f) }
+        val swipeThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
+        val artSwipeModifier = if (stage == PlayerStage.Artwork) {
+            Modifier.pointerInput(playback.hasNext, playback.hasPrevious) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum[0] = 0f },
+                    onDragEnd = {
+                        val d = dragAccum[0]
+                        dragAccum[0] = 0f
+                        swipeScope.launch {
+                            when {
+                                d < -swipeThresholdPx && playback.hasNext -> actions.next()
+                                d > swipeThresholdPx && playback.hasPrevious -> actions.previous()
+                            }
+                        }
+                    },
+                    onDragCancel = { dragAccum[0] = 0f },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        dragAccum[0] += delta
+                    },
+                )
             }
+        } else {
+            Modifier
         }
-        Box(Modifier.fillMaxSize()) {
+
+        val controls: @Composable () -> Unit = {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FormatBadgePill(song = song)
+            }
+            Spacer(Modifier.height(10.dp))
+            ImmersiveTrackInfo(playback, song, liked, immersiveAccent, actions)
+            com.noob.music.ui.components.LyricStrip(
+                song,
+                playback,
+                lyrics,
+                lyricStrip && stage != PlayerStage.Lyrics,
+                lyricsOnline,
+                actions,
+                onClick = { stage = PlayerStage.Lyrics },
+            )
+            Spacer(Modifier.height(12.dp))
+            ImmersiveSeekSection(playback, song, immersiveAccent, actions)
+            Spacer(Modifier.height(8.dp))
+            ImmersiveTransportRow(playback, immersiveAccent, actions)
+            Spacer(Modifier.height(14.dp))
+            ImmersiveBottomDock(
+                sleep = sleep,
+                stage = stage,
+                accent = immersiveAccent,
+                onQueue = { stage = if (stage == PlayerStage.Queue) PlayerStage.Artwork else PlayerStage.Queue },
+                onOutput = { openOutputPicker(context) },
+                onSleep = onOpenSleep,
+                onLyrics = { stage = if (stage == PlayerStage.Lyrics) PlayerStage.Artwork else PlayerStage.Lyrics },
+            )
+            Spacer(Modifier.height(Dimens.sm))
+        }
+
         if (wide) {
             Row(
                 Modifier
@@ -218,88 +302,54 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.xl),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                    stageContent(Modifier.fillMaxSize())
+                Box(Modifier.weight(1f).fillMaxSize().then(artSwipeModifier), contentAlignment = Alignment.Center) {
+                    when {
+                        stage == PlayerStage.Lyrics && song != null ->
+                            LyricsPanel(song, playback, lyrics, lyricsOnline, actions, Modifier.fillMaxSize())
+                        stage == PlayerStage.Queue ->
+                            QueuePanel(playback, songsById, likedIds, queueOrigins, actions, Modifier.fillMaxSize())
+                        else -> Unit
+                    }
                 }
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    CloseRow(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
-                    Spacer(Modifier.height(Dimens.md))
-                    TrackInfo(playback, song, liked, actions)
-                    OutputBadgePill()
-                    com.noob.music.ui.components.LyricStrip(song, playback, lyrics, lyricStrip && stage != PlayerStage.Lyrics, lyricsOnline, actions, onClick = { stage = PlayerStage.Lyrics })
-                    Spacer(Modifier.height(Dimens.md))
-                    SeekSection(playback, song, actions)
-                    Spacer(Modifier.height(Dimens.sm))
-                    TransportRow(playback, actions)
-                    Spacer(Modifier.height(Dimens.md))
-                    PlayerActions(
-                        sleep,
-                        stage = stage,
-                        onSound = actions::openEqualizer,
-                        onSleep = onOpenSleep,
-                        onQueue = { stage = if (stage == PlayerStage.Queue) PlayerStage.Artwork else PlayerStage.Queue },
-                        onLyrics = { stage = if (stage == PlayerStage.Lyrics) PlayerStage.Artwork else PlayerStage.Lyrics },
-                    )
-                    Spacer(Modifier.height(Dimens.md))
+                    ImmersiveHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
+                    Spacer(Modifier.height(Dimens.lg))
+                    Column { controls() }
                 }
             }
         } else {
-            // Short screens (small phones, big font scale): everything scrolls and the artwork gets
-            // a fixed square, so the controls are never squeezed out of view.
             val compact = boxHeight < 640.dp
-            val screenWidth = boxWidth
-            val controls: @Composable () -> Unit = {
-                TrackInfo(playback, song, liked, actions)
-                OutputBadgePill()
-                com.noob.music.ui.components.LyricStrip(song, playback, lyrics, lyricStrip && stage != PlayerStage.Lyrics, lyricsOnline, actions, onClick = { stage = PlayerStage.Lyrics })
-                Spacer(Modifier.height(Dimens.md))
-                SeekSection(playback, song, actions)
-                Spacer(Modifier.height(Dimens.sm))
-                TransportRow(playback, actions)
-                Spacer(Modifier.height(Dimens.md))
-                PlayerActions(
-                    sleep,
-                    stage = stage,
-                    onSound = actions::openEqualizer,
-                    onSleep = onOpenSleep,
-                    onQueue = { stage = if (stage == PlayerStage.Queue) PlayerStage.Artwork else PlayerStage.Queue },
-                    onLyrics = { stage = if (stage == PlayerStage.Lyrics) PlayerStage.Artwork else PlayerStage.Lyrics },
-                )
-                Spacer(Modifier.height(Dimens.sm))
-            }
             Column(
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = Dimens.xl),
+                    .padding(horizontal = 20.dp),
             ) {
-                CloseRow(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
-                if (compact) {
-                    stageContent(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(screenWidth - Dimens.xl * 2)
-                            .padding(vertical = Dimens.md),
-                    )
-                } else {
-                    stageContent(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(vertical = Dimens.md),
-                    )
+                ImmersiveHeader(song = song, actions = actions, onMore = { sheet = PlayerSheet.More })
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (compact) Modifier.height(140.dp) else Modifier.weight(1f))
+                        .then(artSwipeModifier),
+                ) {
+                    when {
+                        stage == PlayerStage.Lyrics && song != null ->
+                            LyricsPanel(song, playback, lyrics, lyricsOnline, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
+                        stage == PlayerStage.Queue ->
+                            QueuePanel(playback, songsById, likedIds, queueOrigins, actions, Modifier.fillMaxSize().padding(vertical = Dimens.sm))
+                        else -> Unit
+                    }
                 }
                 controls()
             }
-        }
         }
 
         when (sheet) {
@@ -313,17 +363,16 @@ private enum class PlayerSheet { More }
 
 private enum class PlayerStage { Artwork, Lyrics, Queue }
 
+private val GlassCircleBg = Color.White.copy(alpha = 0.14f)
+private val GlassCircleBorder = Color.White.copy(alpha = 0.14f)
+private val ImmersiveInk = Color(0xFFF4F1EC)
+private val ImmersiveMuted = Color(0xFFF4F1EC).copy(alpha = 0.72f)
+
 @Composable
-private fun CloseRow(song: Song?, actions: MusicActions, onMore: () -> Unit) {
-    val colors = AppTheme.colors
-    val downloads = LocalDownloads.current
-    val saved = song?.videoId?.let { downloads.isSaved(it) } == true || song?.isDownloaded == true
-    val badgeText = when {
-        saved && !song?.format.isNullOrBlank() -> "Offline · ${song?.format.orEmpty().substringBefore('·').trim()}"
-        saved -> "Offline"
-        song?.isOnline == true -> "Streaming"
-        else -> stringResource(R.string.now_playing_title)
-    }
+private fun ImmersiveHeader(song: Song?, actions: MusicActions, onMore: () -> Unit) {
+    val label = song?.album?.takeIf { it.isNotBlank() }
+        ?: song?.title?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.now_playing_title)
     Row(
         Modifier.fillMaxWidth().padding(top = Dimens.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -333,72 +382,76 @@ private fun CloseRow(song: Song?, actions: MusicActions, onMore: () -> Unit) {
             icon = R.drawable.ic_expand_more,
             description = stringResource(R.string.cd_close_player),
             onClick = actions::back,
-            size = 40.dp,
+            size = 42.dp,
             iconSize = Dimens.iconControl,
-            container = colors.surface,
-            modifier = Modifier.border(Dimens.hairline, colors.divider, CircleShape),
+            tint = ImmersiveInk,
+            container = GlassCircleBg,
+            modifier = Modifier.border(Dimens.hairline, GlassCircleBorder, CircleShape),
         )
-        Row(
+        Column(
             Modifier
-                .clip(CircleShape)
-                .background(colors.surface)
-                .border(Dimens.hairline, colors.divider, CircleShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent),
+            AppText(
+                text = "Playing from",
+                style = AppTheme.type.caption,
+                color = ImmersiveMuted,
+                maxLines = 1,
             )
             AppText(
-                text = badgeText,
-                style = AppTheme.type.caption,
-                color = colors.textSecondary,
+                text = label,
+                style = AppTheme.type.bodyStrong,
+                color = ImmersiveInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         IconAction(
             icon = R.drawable.ic_more,
             description = stringResource(R.string.more_title),
             onClick = onMore,
-            size = 40.dp,
+            size = 42.dp,
             iconSize = Dimens.iconControl,
-            container = colors.surface,
-            modifier = Modifier.border(Dimens.hairline, colors.divider, CircleShape),
+            tint = ImmersiveInk,
+            container = GlassCircleBg,
+            modifier = Modifier.border(Dimens.hairline, GlassCircleBorder, CircleShape),
         )
     }
 }
 
-/** Compact tappable audio-output chip (Bluetooth / Wired / Speaker) opening the system output picker. */
+/** Centered translucent format pill matching immersive_player.jpg (e.g., waveform + Offline · M4A). */
 @Composable
-private fun OutputBadgePill() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val label = remember(context) { outputDeviceLabel(context) }
-    if (label.isBlank()) return
-    val colors = AppTheme.colors
+private fun FormatBadgePill(song: Song?) {
+    val downloads = LocalDownloads.current
+    val saved = song?.videoId?.let { downloads.isSaved(it) } == true || song?.isDownloaded == true
+    val badgeText = when {
+        saved && !song?.format.isNullOrBlank() -> "Offline · ${song?.format.orEmpty().trim()}"
+        saved -> "Offline"
+        song?.isOnline == true -> "Streaming"
+        else -> stringResource(R.string.now_playing_title)
+    }
     Row(
         Modifier
-            .padding(top = Dimens.xs)
             .clip(CircleShape)
-            .background(colors.surface)
-            .border(Dimens.hairline, colors.divider, CircleShape)
-            .clickableScale(pressedScale = 0.96f) { openOutputPicker(context) }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(Color.White.copy(alpha = 0.13f))
+            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
+            .padding(horizontal = 13.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_headphones),
+            painter = painterResource(R.drawable.ic_audio_lines),
             contentDescription = null,
-            tint = colors.accent,
+            tint = ImmersiveInk.copy(alpha = 0.88f),
             modifier = Modifier.size(14.dp),
         )
         AppText(
-            text = label,
+            text = badgeText,
             style = AppTheme.type.caption,
-            color = colors.textSecondary,
+            color = ImmersiveInk.copy(alpha = 0.92f),
+            maxLines = 1,
         )
     }
 }
@@ -460,6 +513,13 @@ internal fun MoreSheet(
                     }
                 }
             }
+            SettingsRow(
+                title = stringResource(R.string.player_sound),
+                onClick = {
+                    onClose()
+                    actions.openEqualizer()
+                },
+            )
             SettingsRow(
                 title = stringResource(R.string.more_play_on),
                 onClick = {
@@ -622,155 +682,32 @@ private fun outputDeviceLabel(context: android.content.Context): String {
     )
 }
 
-/** Big artwork that shrinks slightly while paused and can be swiped for previous / next. */
+
 @Composable
-private fun ArtworkStage(
+private fun ImmersiveTrackInfo(
     playback: PlaybackUi,
     song: Song?,
-    previousSong: Song?,
-    nextSong: Song?,
+    liked: Boolean,
+    accent: Color,
     actions: MusicActions,
-    modifier: Modifier = Modifier,
 ) {
-    val motion = AppTheme.motion
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
-    val scale by animateFloatAsState(
-        targetValue = if (playback.isPlaying) 1f else 0.88f,
-        animationSpec = if (motion.reduce) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-        },
-        label = "artworkScale",
-    )
-    val flight = com.noob.music.ui.components.LocalArtworkFlight.current
-    androidx.compose.runtime.SideEffect { flight?.playerScale = scale }
-    val shape = RoundedCornerShape(AppTheme.corners.xLarge)
-    val canNext = playback.hasNext
-    val canPrevious = playback.hasPrevious
-
-    // The new song is already showing in the neighbour slot, so once the id changes the strip
-    // snaps back to centre without any visible jump.
-    LaunchedEffect(song?.id) { offset.snapTo(0f) }
-
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val lowRam = remember(context) {
-        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        am?.isLowRamDevice == true
-    }
-    val mainArtSize = if (lowRam) ArtworkSize.Large else ArtworkSize.Player
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val side: Dp = minOf(maxWidth, maxHeight, Dimens.artworkMax)
-        val travel = with(density) { (side + 24.dp).toPx() }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(canNext, canPrevious, travel) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val v = offset.value
-                            scope.launch {
-                                when {
-                                    v < -travel * 0.3f && canNext -> {
-                                        offset.animateTo(-travel, tween(motion.short))
-                                        actions.next()
-                                        delay(SETTLE_MS)
-                                        if (offset.value != 0f) offset.animateTo(0f)
-                                    }
-                                    v > travel * 0.3f && canPrevious -> {
-                                        offset.animateTo(travel, tween(motion.short))
-                                        actions.previous()
-                                        delay(SETTLE_MS)
-                                        if (offset.value != 0f) offset.animateTo(0f)
-                                    }
-                                    else -> offset.animateTo(0f, spring())
-                                }
-                            }
-                        },
-                        onDragCancel = { scope.launch { offset.animateTo(0f, spring()) } },
-                        onHorizontalDrag = { change, delta ->
-                            change.consume()
-                            // Resist when there is no song in that direction.
-                            val blocked = (delta < 0 && !canNext) || (delta > 0 && !canPrevious)
-                            val step = if (blocked) delta * 0.3f else delta
-                            scope.launch { offset.snapTo((offset.value + step).coerceIn(-travel, travel)) }
-                        },
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            ArtworkCard(previousSong, side, shape, visible = { offset.value > 1f }) { -travel + offset.value }
-            Box(
-                Modifier
-                    .size(side)
-                    .flightPlayer(flight)
-                    .graphicsLayer {
-                        translationX = offset.value
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .border(Dimens.hairline, AppTheme.colors.divider.copy(alpha = 0.45f), shape),
-            ) {
-                ArtworkImage(
-                    uri = song?.artworkUri,
-                    sizePx = mainArtSize,
-                    shape = shape,
-                    modifier = Modifier.fillMaxSize(),
-                    seed = song?.album ?: "",
-                )
-            }
-            ArtworkCard(nextSong, side, shape, visible = { offset.value < -1f }) { travel + offset.value }
-        }
-    }
-}
-
-/** A neighbouring song's artwork, positioned by [translationX]; only drawn while it is in view. */
-@Composable
-private fun ArtworkCard(song: Song?, side: Dp, shape: Shape, visible: () -> Boolean, translationX: () -> Float) {
-    if (song == null) return
-    Box(
-        Modifier
-            .size(side)
-            .graphicsLayer {
-                this.translationX = translationX()
-                // Only while swiping toward this neighbour; at rest nothing peeks in from the side.
-                alpha = if (visible()) 1f else 0f
-                scaleX = 0.88f
-                scaleY = 0.88f
-            }
-            .border(Dimens.hairline, AppTheme.colors.divider.copy(alpha = 0.35f), shape),
-    ) {
-        ArtworkImage(
-            uri = song.artworkUri,
-            sizePx = ArtworkSize.Cell,
-            shape = shape,
-            modifier = Modifier.fillMaxSize(),
-            seed = song.album,
-        )
-    }
-}
-
-/** How long to wait for the player to report the new song before easing the strip back. */
-private const val SETTLE_MS = 900L
-
-@Composable
-private fun TrackInfo(playback: PlaybackUi, song: Song?, liked: Boolean, actions: MusicActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             com.noob.music.ui.components.MarqueeText(
                 text = playback.title,
                 style = AppTheme.type.headline,
+                color = ImmersiveInk,
             )
-            Spacer(Modifier.height(Dimens.xs))
+            Spacer(Modifier.height(2.dp))
             AppText(
                 text = playback.artist,
                 style = AppTheme.type.body,
-                color = AppTheme.colors.textSecondary,
+                color = ImmersiveMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = if (song != null && playback.artist.isNotBlank()) {
                     Modifier
-                        .heightIn(min = Dimens.touchTarget)
+                        .heightIn(min = 34.dp)
                         .clickableScale(pressedScale = 0.97f) { actions.openArtistOf(song) }
                         .wrapContentHeight(Alignment.CenterVertically)
                 } else {
@@ -779,13 +716,13 @@ private fun TrackInfo(playback: PlaybackUi, song: Song?, liked: Boolean, actions
             )
         }
         if (song != null) {
-            DownloadButton(song, actions)
+            DownloadButton(song, accent, actions)
             ToggleIconAction(
                 icon = if (liked) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
                 description = stringResource(if (liked) R.string.cd_unlike else R.string.cd_like),
                 active = liked,
                 onClick = { actions.toggleLike(song.id) },
-                inactiveTint = AppTheme.colors.textPrimary,
+                inactiveTint = ImmersiveInk,
             )
         }
     }
@@ -793,10 +730,9 @@ private fun TrackInfo(playback: PlaybackUi, song: Song?, liked: Boolean, actions
 
 /** The quick download control next to the heart: download, progress (tap cancels) or saved. */
 @Composable
-private fun DownloadButton(song: Song, actions: MusicActions) {
+private fun DownloadButton(song: Song, accent: Color, actions: MusicActions) {
     val videoId = song.videoId ?: return
     val downloads = LocalDownloads.current
-    val colors = AppTheme.colors
     val item = downloads.item(videoId)
     val cancelLabel = stringResource(R.string.menu_cancel_download)
     when {
@@ -804,7 +740,7 @@ private fun DownloadButton(song: Song, actions: MusicActions) {
             icon = R.drawable.ic_check,
             description = stringResource(R.string.cd_downloaded),
             onClick = {},
-            tint = colors.accent,
+            tint = accent,
         )
         item != null && item.status != DownloadStatus.Failed -> Box(
             Modifier
@@ -817,17 +753,17 @@ private fun DownloadButton(song: Song, actions: MusicActions) {
             if (progress >= 0f) {
                 CircularProgressIndicator(
                     progress = { progress },
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                     strokeWidth = 2.5.dp,
-                    color = colors.accent,
-                    trackColor = colors.divider,
+                    color = accent,
+                    trackColor = Color.White.copy(alpha = 0.22f),
                 )
             } else {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                     strokeWidth = 2.5.dp,
-                    color = colors.accent,
-                    trackColor = colors.divider,
+                    color = accent,
+                    trackColor = Color.White.copy(alpha = 0.22f),
                 )
             }
         }
@@ -835,27 +771,162 @@ private fun DownloadButton(song: Song, actions: MusicActions) {
             icon = R.drawable.ic_download,
             description = stringResource(R.string.cd_download, song.title),
             onClick = { actions.downloadSong(song) },
+            tint = ImmersiveInk,
         )
     }
 }
 
-/** Owns the position polling so only the seek bar recomposes while playing. */
+/**
+ * Animated wavy seek bar matching mkr-music's immersive_player.jpg.
+ * Smoothly oscillates while playing; flattens to a straight line when paused or dragged.
+ */
 @Composable
-private fun SeekSection(playback: PlaybackUi, song: Song?, actions: MusicActions) {
+private fun ImmersiveSeekSection(
+    playback: PlaybackUi,
+    song: Song?,
+    accent: Color,
+    actions: MusicActions,
+) {
+    val motion = AppTheme.motion
+    val haptics = LocalAppHaptics.current
     val position = rememberPlaybackPosition(playback.mediaId, playback.isPlaying, actions::position)
     val duration = if (playback.durationMs > 0L) playback.durationMs else song?.durationMs ?: 0L
-    SeekBar(
-        positionMs = position.longValue,
-        durationMs = duration,
-        onSeek = { target ->
-            actions.seekTo(target)
-            position.longValue = target
-        },
+
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableStateOf(0f) }
+    var widthPx by remember { mutableStateOf(1f) }
+    var phase by remember { mutableStateOf(0f) }
+
+    val waveAmp by animateFloatAsState(
+        targetValue = if (playback.isPlaying && !dragging && !motion.reduce) 1f else 0f,
+        animationSpec = tween(220),
+        label = "waveAmp",
     )
+
+    LaunchedEffect(playback.isPlaying, dragging, motion.reduce) {
+        if (!playback.isPlaying || dragging || motion.reduce) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last != 0L) {
+                    val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    phase += dt * 4.2f
+                }
+                last = now
+            }
+        }
+    }
+
+    val safeDuration = duration.coerceAtLeast(1L)
+    val displayPosMs = if (dragging) {
+        (dragFraction * safeDuration).toLong()
+    } else {
+        position.longValue.coerceIn(0L, safeDuration)
+    }
+    val fraction = if (duration > 0L) {
+        (displayPosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val thumbR = with(density) { 6.5.dp.toPx() }
+        val strokePx = with(density) { 3.5.dp.toPx() }
+        val maxAmpPx = with(density) { 4.2.dp.toPx() }
+        val waveLenPx = with(density) { 30.dp.toPx() }
+        val wavePath = remember { Path() }
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(duration) {
+                    if (duration <= 0L) return@pointerInput
+                    detectTapGestures { offset ->
+                        val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                        val target = (f * duration).toLong()
+                        haptics.seekTick()
+                        actions.seekTo(target)
+                        position.longValue = target
+                    }
+                }
+                .pointerInput(duration) {
+                    if (duration <= 0L) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            dragging = true
+                            dragFraction = (offset.x / widthPx).coerceIn(0f, 1f)
+                            haptics.seekTick()
+                        },
+                        onDragEnd = {
+                            val target = (dragFraction * duration).toLong()
+                            dragging = false
+                            actions.seekTo(target)
+                            position.longValue = target
+                        },
+                        onDragCancel = { dragging = false },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            dragFraction = (change.position.x / widthPx).coerceIn(0f, 1f)
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+                val cy = size.height / 2f
+                val activeX = (size.width * fraction).coerceIn(0f, size.width)
+
+                // Straight inactive track
+                drawLine(
+                    color = Color.White.copy(alpha = 0.22f),
+                    start = Offset(activeX, cy),
+                    end = Offset(size.width, cy),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round,
+                )
+
+                // Wavy active track
+                if (activeX > 1f) {
+                    wavePath.reset()
+                    val step = 4f
+                    val amp = maxAmpPx * waveAmp
+                    var x = 0f
+                    while (x <= activeX) {
+                        val edgeFade = ((activeX - x) / 22f).coerceIn(0f, 1f)
+                        val y = cy + sin((x / waveLenPx) * (2f * PI.toFloat()) - phase) * amp * edgeFade
+                        if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                        x += step
+                    }
+                    wavePath.lineTo(activeX, cy)
+                    drawPath(
+                        path = wavePath,
+                        color = accent,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+
+                // Crisp circular thumb
+                drawCircle(
+                    color = accent,
+                    radius = if (dragging) thumbR * 1.25f else thumbR,
+                    center = Offset(activeX, cy),
+                )
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            AppText(formatTime(displayPosMs), AppTheme.type.caption, color = ImmersiveMuted)
+            val remaining = (duration - displayPosMs).coerceAtLeast(0L)
+            AppText(if (duration > 0L) "-${formatTime(remaining)}" else "0:00", AppTheme.type.caption, color = ImmersiveMuted)
+        }
+    }
 }
 
 @Composable
-private fun TransportRow(playback: PlaybackUi, actions: MusicActions) {
+private fun ImmersiveTransportRow(playback: PlaybackUi, accent: Color, actions: MusicActions) {
     val repeatIcon = if (playback.repeatMode == Player.REPEAT_MODE_ONE) {
         R.drawable.ic_repeat_one
     } else {
@@ -868,8 +939,8 @@ private fun TransportRow(playback: PlaybackUi, actions: MusicActions) {
             else -> R.string.cd_repeat_off
         },
     )
-    val colors = AppTheme.colors
     val playPauseLabel = stringResource(if (playback.isPlaying) R.string.cd_pause else R.string.cd_play)
+    val iconOnAccent = if (accent.luminance() > 0.45f) Color(0xFF1A1415) else Color.White
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -880,6 +951,7 @@ private fun TransportRow(playback: PlaybackUi, actions: MusicActions) {
             description = stringResource(if (playback.shuffle) R.string.cd_shuffle_on else R.string.cd_shuffle_off),
             active = playback.shuffle,
             onClick = actions::toggleShuffle,
+            inactiveTint = ImmersiveMuted,
         )
         IconAction(
             icon = R.drawable.ic_skip_previous,
@@ -887,38 +959,37 @@ private fun TransportRow(playback: PlaybackUi, actions: MusicActions) {
             onClick = actions::previous,
             size = 48.dp,
             iconSize = Dimens.iconTransport,
-            tint = colors.textPrimary,
+            tint = ImmersiveInk,
         )
-        // Signature Hardware Deck pill Play/Pause control (82x52dp CircleShape).
+        // Signature circular soft-accent Play/Pause button matching immersive_player.jpg (74dp).
         Box(
             Modifier
-                .width(82.dp)
-                .height(52.dp)
-                .clickableScale(pressedScale = 0.95f, onClick = actions::togglePlayPause)
+                .size(74.dp)
+                .clickableScale(pressedScale = 0.94f, onClick = actions::togglePlayPause)
                 .clip(CircleShape)
-                .background(colors.accent)
+                .background(accent)
                 .focusRing(CircleShape)
                 .semantics { contentDescription = playPauseLabel },
             contentAlignment = Alignment.Center,
         ) {
             if (playback.isBuffering) {
                 CircularProgressIndicator(
-                    color = colors.onAccent,
+                    color = iconOnAccent,
                     trackColor = Color.Transparent,
                     strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(26.dp),
                 )
             } else {
                 Crossfade(
                     targetState = playback.isPlaying,
                     animationSpec = tween(AppTheme.motion.short, easing = AppTheme.motion.easing),
-                    label = "deckPlayPause",
+                    label = "immPlayPause",
                 ) { isPlaying ->
                     Icon(
                         painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = null,
-                        tint = colors.onAccent,
-                        modifier = Modifier.size(24.dp),
+                        tint = iconOnAccent,
+                        modifier = Modifier.size(30.dp),
                     )
                 }
             }
@@ -930,79 +1001,136 @@ private fun TransportRow(playback: PlaybackUi, actions: MusicActions) {
             enabled = playback.hasNext,
             size = 48.dp,
             iconSize = Dimens.iconTransport,
-            tint = colors.textPrimary,
+            tint = ImmersiveInk,
         )
         ToggleIconAction(
             icon = repeatIcon,
             description = repeatDescription,
             active = playback.repeatMode != Player.REPEAT_MODE_OFF,
             onClick = actions::cycleRepeat,
+            inactiveTint = ImmersiveMuted,
         )
     }
 }
 
-/** Lyrics, sound, sleep timer and queue inside one matching CircleShape capsule (mirrors Split Pill nav). */
+/**
+ * Signature 4-pill split bottom dock matching mkr-music's immersive_player.jpg:
+ * [ Queue ]  ( Output )  ( Sleep )  [ Lyrics ]
+ */
 @Composable
-private fun PlayerActions(
+private fun ImmersiveBottomDock(
     sleep: SleepState,
     stage: PlayerStage,
-    onSound: () -> Unit,
-    onSleep: () -> Unit,
+    accent: Color,
     onQueue: () -> Unit,
+    onOutput: () -> Unit,
+    onSleep: () -> Unit,
     onLyrics: () -> Unit,
 ) {
-    val colors = AppTheme.colors
-    val sleepLabel = when (sleep.mode) {
+    val sleepActive = sleep.mode != SleepMode.Off
+    val sleepDesc = when (sleep.mode) {
         SleepMode.Timer -> formatTime(sleep.remainingMs)
         SleepMode.EndOfTrack -> stringResource(R.string.sleep_end_short)
         SleepMode.Off -> stringResource(R.string.player_sleep)
     }
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(colors.surface)
-            .border(Dimens.hairline, colors.divider, CircleShape)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerAction(R.drawable.ic_lyrics, stringResource(R.string.player_lyrics), stage == PlayerStage.Lyrics, onLyrics, Modifier.weight(1f))
-        PlayerAction(R.drawable.ic_equalizer, stringResource(R.string.player_sound), false, onSound, Modifier.weight(1f))
-        PlayerAction(R.drawable.ic_timer, sleepLabel, sleep.mode != SleepMode.Off, onSleep, Modifier.weight(1f))
-        PlayerAction(R.drawable.ic_queue, stringResource(R.string.player_queue), stage == PlayerStage.Queue, onQueue, Modifier.weight(1f))
+        DockWidePill(
+            icon = R.drawable.ic_queue,
+            label = stringResource(R.string.player_queue),
+            active = stage == PlayerStage.Queue,
+            accent = accent,
+            onClick = onQueue,
+            modifier = Modifier.weight(1f),
+        )
+        DockCircleButton(
+            icon = R.drawable.ic_headphones,
+            description = stringResource(R.string.more_play_on),
+            active = false,
+            accent = accent,
+            onClick = onOutput,
+        )
+        DockCircleButton(
+            icon = R.drawable.ic_timer,
+            description = sleepDesc,
+            active = sleepActive,
+            accent = accent,
+            onClick = onSleep,
+        )
+        DockWidePill(
+            icon = R.drawable.ic_lyrics,
+            label = stringResource(R.string.player_lyrics),
+            active = stage == PlayerStage.Lyrics,
+            accent = accent,
+            onClick = onLyrics,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
 @Composable
-private fun PlayerAction(
+private fun DockWidePill(
     @androidx.annotation.DrawableRes icon: Int,
     label: String,
     active: Boolean,
+    accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AppTheme.colors
-    val iconTint = if (active) colors.accent else colors.textSecondary
-    val textColor = if (active) colors.textPrimary else colors.textSecondary
+    val bg = if (active) Color.White.copy(alpha = 0.24f) else GlassCircleBg
+    val fg = if (active) accent else ImmersiveInk
     Row(
         modifier
-            .heightIn(min = 42.dp)
+            .height(44.dp)
             .clip(CircleShape)
-            .background(if (active) colors.surfaceHigh else Color.Transparent)
-            .clickableScale(onClick = onClick)
+            .background(bg)
+            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
+            .clickableScale(pressedScale = 0.96f, onClick = onClick)
             .focusRing(CircleShape)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(15.dp),
+            tint = fg,
+            modifier = Modifier.size(16.dp),
         )
-        Spacer(Modifier.width(4.dp))
-        AppText(label, AppTheme.type.caption, color = textColor)
+        Spacer(Modifier.width(6.dp))
+        AppText(label, AppTheme.type.caption, color = ImmersiveInk, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DockCircleButton(
+    @androidx.annotation.DrawableRes icon: Int,
+    description: String,
+    active: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val bg = if (active) Color.White.copy(alpha = 0.24f) else GlassCircleBg
+    val fg = if (active) accent else ImmersiveInk
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(Dimens.hairline, GlassCircleBorder, CircleShape)
+            .clickableScale(pressedScale = 0.95f, onClick = onClick)
+            .focusRing(CircleShape)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
